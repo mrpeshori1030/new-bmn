@@ -1,0 +1,13 @@
+{
+  "enabled": true,
+  "force_stop": false,
+  "admin_whatsapp": "+923359005000",
+  "message": "Your trial has ended or service is paused. Contact Admin on WhatsApp to activate.",
+  "users": {
+    "HYD-DEMO": {
+      "enabled": true,
+      "days": 30,
+      "granted_at": "2026-12-02"
+    }
+  }
+}

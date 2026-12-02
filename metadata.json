@@ -1,0 +1,6 @@
+{
+  "name": "Hidayat BMN",
+  "description": "Automated Ufone BMN series number searcher with live WebView scanner, 3-speed safe search, date log history, one-tap copy all, and remote admin access control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
