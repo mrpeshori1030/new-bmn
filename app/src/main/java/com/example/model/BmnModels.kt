@@ -15,19 +15,19 @@ enum class SeriesMode(
     SERIES_2(
         numberBadge = "2",
         title = "0100101 → 9899898",
-        rangeLabel = "ABAABAB",
+        rangeLabel = "ABMABAB",
         shortName = "S2: 0100101"
     ),
     SERIES_3(
         numberBadge = "3",
         title = "0101001 → 9898998",
-        rangeLabel = "ABABAAB",
+        rangeLabel = "ABABMAB",
         shortName = "S3: 0101001"
     ),
     SERIES_4(
         numberBadge = "4",
-        title = "1110101 → 9998989",
-        rangeLabel = "AAABABA",
+        title = "1110101 → 9999898",
+        rangeLabel = "DDDXYXY",
         shortName = "S4: 1110101"
     ),
     SERIES_5(
@@ -95,7 +95,8 @@ data class MatchedNumber(
 data class AccessState(
     val userId: String = "HYD-0000",
     val deviceIdShort: String = "DEV-0000",
-    val boundWhatsApp: String = "",
+    val boundGmail: String = "",
+    val hasGmailAppPassword: Boolean = false,
     val isLocked: Boolean = false,
     val lockTitle: String = "7-DAY TRIAL EXPIRED",
     val lockReason: String = "Your 7-day free trial has ended. Contact Admin to activate.",

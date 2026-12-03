@@ -39,10 +39,18 @@ object ShareAndClipboardHelper {
         )
     }
 
+    fun buildMatchedEmailSubject(count: Int): String {
+        return "Hidayat BMN: $count Available Ufone Number(s)"
+    }
+
+    fun buildSingleNumberEmailSubject(item: MatchedNumber): String {
+        return "Hidayat BMN Found: ${item.formatted} (${item.seriesLabel})"
+    }
+
     fun buildMatchedShareText(items: List<MatchedNumber>): String {
         if (items.isEmpty()) return "Hidayat BMN Searcher — No available numbers yet."
         val sdf = SimpleDateFormat("dd MMM, hh:mm a", Locale.US)
-        val header = "*HIDAYAT BMN AVAILABLE NUMBERS (${items.size})*\n"
+        val header = "HIDAYAT BMN AVAILABLE NUMBERS (${items.size})\n\n"
         val body = items.take(250).joinToString("\n") { item ->
             "${item.formatted}  [${item.seriesLabel} · ${sdf.format(Date(item.timestampMs))}]"
         }
@@ -50,18 +58,66 @@ object ShareAndClipboardHelper {
     }
 
     fun buildSingleNumberShareText(item: MatchedNumber): String {
-        return "*AVAILABLE UFONE NUMBER*\n${item.formatted}\nSeries: ${item.seriesLabel} (Match: ${item.matchedQuery})"
+        val sdf = SimpleDateFormat("dd MMM yyyy, hh:mm:ss a", Locale.US)
+        return buildString {
+            append("AVAILABLE UFONE NUMBER\n\n")
+            append("Number: ${item.formatted}\n")
+            append("Series: ${item.seriesLabel}\n")
+            append("Matched Digits: ${item.matchedQuery}\n")
+            append("Found At: ${sdf.format(Date(item.timestampMs))}")
+        }
     }
 
     fun buildAdminContactMessage(access: AccessState): String {
-        val waText = access.boundWhatsApp.ifBlank { "Not registered" }
+        val gmailText = access.boundGmail.ifBlank { "Not registered" }
         return buildString {
             append("Assalam-o-Alaikum Admin,\n")
             append("Please activate my Hidayat BMN Searcher account:\n")
             append("• User ID: ${access.userId}\n")
             append("• Device ID: ${access.deviceIdShort}\n")
-            append("• My WhatsApp: $waText\n")
+            append("• My Gmail: $gmailText\n")
             append("• Status: ${access.lockTitle}")
+        }
+    }
+
+    fun openGmailCompose(
+        context: Context,
+        recipientGmail: String,
+        subject: String,
+        body: String
+    ) {
+        val to = recipientGmail.trim()
+        val gmailIntent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:")
+            if (to.isNotEmpty()) {
+                putExtra(Intent.EXTRA_EMAIL, arrayOf(to))
+            }
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
+            setPackage("com.google.android.gm")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            if (gmailIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(gmailIntent)
+                return
+            }
+        } catch (_: Exception) {
+        }
+
+        // Fallback to any installed email client
+        try {
+            val genericMail = Intent(Intent.ACTION_SENDTO).apply {
+                data = Uri.parse("mailto:${Uri.encode(to)}")
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, body)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(Intent.createChooser(genericMail, "Send via Gmail").apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            })
+        } catch (_: Exception) {
+            Toast.makeText(context, "Gmail app is not installed on this device", Toast.LENGTH_SHORT).show()
         }
     }
 

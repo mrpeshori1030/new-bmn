@@ -23,43 +23,14 @@ object SeriesGenerator {
         }
     }
 
+    // Button 2: 0100101, 0110101, ..., 0190101, 0200202, 0210202, ..., 9899898 (900 patterns)
     private val series2List: List<String> by lazy {
         buildList {
             for (a in 0..9) {
                 for (b in 0..9) {
-                    if (a != b) add("$a$b$a$a$b$a$b")
-                }
-            }
-        }
-    }
-
-    private val series3List: List<String> by lazy {
-        buildList {
-            for (a in 0..9) {
-                for (b in 0..9) {
-                    if (a != b) add("$a$b$a$b$a$a$b")
-                }
-            }
-        }
-    }
-
-    private val series4List: List<String> by lazy {
-        buildList {
-            for (a in 1..9) {
-                for (b in 0..9) {
-                    if (a != b) add("$a$a$a$b$a$b$a")
-                }
-            }
-        }
-    }
-
-    private val series5From222: List<String> by lazy {
-        buildList {
-            for (a in 0..9) {
-                for (b in 0..9) {
                     if (a != b) {
-                        for (c in 2..9) {
-                            add("$a$b$a$b$c$c$c")
+                        for (m in 0..9) {
+                            add("$a$b$m$a$b$a$b")
                         }
                     }
                 }
@@ -67,6 +38,37 @@ object SeriesGenerator {
         }
     }
 
+    // Button 3: 0101001, 0101101, 0101201, ..., 0101901, 0202002, 0202102, ..., 9898998 (900 patterns)
+    private val series3List: List<String> by lazy {
+        buildList {
+            for (a in 0..9) {
+                for (b in 0..9) {
+                    if (a != b) {
+                        for (m in 0..9) {
+                            add("$a$b$a$b$m$a$b")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Button 4: 1110101, 1110202, ..., 1110909, 1111010, 1111212, ..., 9999898 (810 patterns)
+    private val series4List: List<String> by lazy {
+        buildList {
+            for (d in 1..9) {
+                for (x in 0..9) {
+                    for (y in 0..9) {
+                        if (x != y) {
+                            add("$d$d$d$x$y$x$y")
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // Button 5 (000 toggle): 0101000, 0101111, 0101222, ..., 9898999 (900 patterns)
     private val series5From000: List<String> by lazy {
         buildList {
             for (a in 0..9) {
@@ -79,6 +81,11 @@ object SeriesGenerator {
                 }
             }
         }
+    }
+
+    // Button 5 (default 222): 0101222, 0101333, ..., 0101999, 0202000, 0202111, ..., 9898999 (898 patterns)
+    private val series5From222: List<String> by lazy {
+        series5From000.dropWhile { it != "0101222" }
     }
 
     fun totalCount(mode: SeriesMode, series5Variant: Series5Variant, series6Input: String): Int {

@@ -7,7 +7,7 @@
     <string name="action_live_list">LIVE LIST</string>
     <string name="action_date_log">DATE LOG</string>
     <string name="action_copy_all">COPY ALL</string>
-    <string name="action_whatsapp">WHATSAPP</string>
+    <string name="action_gmail">GMAIL</string>
     <string name="action_copy">COPY</string>
     <string name="action_contact_admin">CONTACT TO ADMIN</string>
     <string name="action_check_status">CHECK STATUS</string>
@@ -17,10 +17,10 @@
     <string name="cd_user_id_badge">Open Account and Admin Control</string>
     <string name="cd_clear_matches">Clear Matched Numbers</string>
     <string name="cd_copy_number">Copy Phone Number</string>
-    <string name="cd_share_whatsapp">Share Number on WhatsApp</string>
+    <string name="cd_send_gmail">Send Number to Gmail</string>
     <string name="cd_scroll_top">Jump to Latest Numbers</string>
     <string name="cd_close_dialog">Close Dialog</string>
-    <string name="cd_toggle_wa_auto">Toggle WhatsApp Auto Open</string>
+    <string name="cd_toggle_gmail_auto">Toggle Gmail Auto Send</string>
     <string name="cd_edit_series6">Edit 9-Series +1 Start Digits</string>
     <string name="notif_channel_name">BMN Live Search Monitor</string>
     <string name="notif_channel_desc">Keeps automated Ufone BMN number searching active in background</string>

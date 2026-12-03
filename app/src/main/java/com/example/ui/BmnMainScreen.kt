@@ -48,6 +48,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
@@ -148,6 +149,10 @@ fun BmnMainScreen(
     val context = LocalContext.current
     val isLocked = state.accessState.isLocked
 
+    BackHandler(enabled = state.showWebView && !isLocked) {
+        viewModel.toggleWebView()
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -174,26 +179,31 @@ fun BmnMainScreen(
                 )
             }
     ) {
-        // 100% single-screen, no-scroll outer layout
+        // 100% single-screen, no-scroll outer layout.
+        // When LIVE WEB is active, header/series/dock collapse so Ufone's live website gets a huge expanded frame!
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .then(if (isLocked) Modifier.blur(18.dp) else Modifier)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp)
+            verticalArrangement = Arrangement.spacedBy(if (state.showWebView) 5.dp else 7.dp)
         ) {
-            // 1. TOP HEADER BAR WITH BOLD GOLD SIM EMBLEM & UNIQUE USER ID BADGE
-            TopHeaderBar(
-                accessState = state.accessState,
-                onBadgeClick = { viewModel.openAdminDialog() }
-            )
+            if (!state.showWebView) {
+                // 1. TOP HEADER BAR WITH BOLD GOLD SIM EMBLEM & UNIQUE USER ID BADGE
+                TopHeaderBar(
+                    accessState = state.accessState,
+                    onBadgeClick = { viewModel.openAdminDialog() }
+                )
+            }
 
-            // 2. TOP 15-SECOND WEBSITE WARMUP COUNTDOWN / LIVE UFONE CONNECTION STRIP
-            WarmupAndConnectionBanner(
-                state = state,
-                onRetry = { viewModel.retryWebsiteConnection() }
-            )
+            if (!state.showWebView || !state.isWarmupComplete) {
+                // 2. TOP 15-SECOND WEBSITE WARMUP COUNTDOWN / LIVE UFONE CONNECTION STRIP
+                WarmupAndConnectionBanner(
+                    state = state,
+                    onRetry = { viewModel.retryWebsiteConnection() }
+                )
+            }
 
             // 3. LIVE STATUS & PURE SERIES NUMBER TELEMETRY CARD
             LiveStatusStrip(state = state)
@@ -209,20 +219,22 @@ fun BmnMainScreen(
                 onToggleWeb = { viewModel.toggleWebView() }
             )
 
-            // 5. 6 LOCKED SERIES CARDS (2x3 LUXURY GRID — ZERO CLUTTER)
-            SeriesGridSection(
-                selectedSeries = state.selectedSeries,
-                series5Variant = state.series5Variant,
-                series6Input = state.series6Input,
-                series6StrictNine = state.series6StrictNine,
-                onSelectSeries = { viewModel.selectSeries(it) },
-                onSelectSeries5Variant = { viewModel.setSeries5Variant(it) },
-                onSeries6InputChange = { viewModel.updateSeries6Input(it) },
-                onOpenSeries6Popup = { viewModel.openSeries6Popup() },
-                onToggleStrictNine = { viewModel.toggleSeries6StrictNine() }
-            )
+            if (!state.showWebView) {
+                // 5. 6 LOCKED SERIES CARDS (2x3 LUXURY GRID — ZERO CLUTTER)
+                SeriesGridSection(
+                    selectedSeries = state.selectedSeries,
+                    series5Variant = state.series5Variant,
+                    series6Input = state.series6Input,
+                    series6StrictNine = state.series6StrictNine,
+                    onSelectSeries = { viewModel.selectSeries(it) },
+                    onSelectSeries5Variant = { viewModel.setSeries5Variant(it) },
+                    onSeries6InputChange = { viewModel.updateSeries6Input(it) },
+                    onOpenSeries6Popup = { viewModel.openSeries6Popup() },
+                    onToggleStrictNine = { viewModel.toggleSeries6StrictNine() }
+                )
+            }
 
-            // 6. EXPANDED DESKTOP PANEL (UNLIMITED MATCHED NUMBERS + LIVE UFONE WEBSITE)
+            // 6. EXPANDED DESKTOP PANEL (UNLIMITED MATCHED NUMBERS + HUGE LIVE UFONE WEBSITE FRAME)
             DesktopDisplayPanel(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -230,7 +242,7 @@ fun BmnMainScreen(
                 state = state,
                 scannerEngine = viewModel.scannerEngine,
                 onToggleWeb = { viewModel.toggleWebView() },
-                onToggleWaAuto = { viewModel.toggleWaAutoOpen() },
+                onToggleGmailAuto = { viewModel.toggleGmailAutoSend() },
                 onClearMatches = { viewModel.clearMatchedNumbers() },
                 onCopyAll = { ShareAndClipboardHelper.copyAllMatched(context, state.matchedNumbers) },
                 onCopySingle = { item ->
@@ -241,28 +253,20 @@ fun BmnMainScreen(
                         toastMessage = "Copied ${item.formatted}"
                     )
                 },
-                onShareSingle = { item ->
-                    ShareAndClipboardHelper.openWhatsAppChat(
-                        context = context,
-                        rawPhone = state.accessState.boundWhatsApp,
-                        message = ShareAndClipboardHelper.buildSingleNumberShareText(item)
-                    )
+                onSendSingleGmail = { item ->
+                    viewModel.sendSingleToGmail(item)
                 }
             )
 
-            // 7. BOTTOM ACTION DOCK: DATE LOG | COPY ALL | WHATSAPP
-            BottomActionDock(
-                matchedCount = state.matchedNumbers.size,
-                onOpenDateLog = { viewModel.openDateLog() },
-                onCopyAll = { ShareAndClipboardHelper.copyAllMatched(context, state.matchedNumbers) },
-                onShareWhatsApp = {
-                    ShareAndClipboardHelper.openWhatsAppChat(
-                        context = context,
-                        rawPhone = state.accessState.boundWhatsApp,
-                        message = ShareAndClipboardHelper.buildMatchedShareText(state.matchedNumbers)
-                    )
-                }
-            )
+            if (!state.showWebView) {
+                // 7. BOTTOM ACTION DOCK: DATE LOG | COPY ALL | GMAIL
+                BottomActionDock(
+                    matchedCount = state.matchedNumbers.size,
+                    onOpenDateLog = { viewModel.openDateLog() },
+                    onCopyAll = { ShareAndClipboardHelper.copyAllMatched(context, state.matchedNumbers) },
+                    onSendGmail = { viewModel.sendListToGmail(state.matchedNumbers) }
+                )
+            }
         }
 
         // BLURRED FULL-SCREEN ACCESS LOCK OVERLAY (7-DAY EXPIRED OR ADMIN OFF)
@@ -294,11 +298,11 @@ fun BmnMainScreen(
     }
 
     // DIALOGS
-    if (state.showWhatsAppBindDialog && !isLocked) {
-        WhatsAppBindDialog(
+    if (state.showGmailBindDialog && !isLocked) {
+        GmailBindDialog(
             userId = state.accessState.userId,
             deviceId = state.accessState.deviceIdShort,
-            onBind = { viewModel.bindWhatsApp(it) }
+            onBind = { email, appPass -> viewModel.bindGmail(email, appPass) }
         )
     }
 
@@ -319,13 +323,7 @@ fun BmnMainScreen(
             onPresetSelected = { viewModel.setDatePreset(it) },
             onCustomRangeSelected = { from, to -> viewModel.setCustomDateRange(from, to) },
             onCopyAll = { list -> ShareAndClipboardHelper.copyAllMatched(context, list) },
-            onShareAll = { list ->
-                ShareAndClipboardHelper.openWhatsAppChat(
-                    context = context,
-                    rawPhone = state.accessState.boundWhatsApp,
-                    message = ShareAndClipboardHelper.buildMatchedShareText(list)
-                )
-            },
+            onShareAll = { list -> viewModel.sendListToGmail(list) },
             onCopySingle = { item ->
                 ShareAndClipboardHelper.copyText(
                     context = context,
@@ -342,9 +340,11 @@ fun BmnMainScreen(
         AccountAndAdminDialog(
             accessState = state.accessState,
             isSyncing = state.isSyncingRemote,
+            isSendingTestEmail = state.isSendingTestEmail,
             verifyPin = { viewModel.accessGuard.verifyAdminPin(it) },
             generateKey = { targetId, action -> viewModel.accessGuard.generateAdminKey(targetId, action) },
-            onUpdateWhatsApp = { viewModel.updateWhatsAppFromAccount(it) },
+            onUpdateGmail = { email, appPass -> viewModel.updateGmailFromAccount(email, appPass) },
+            onSendTestGmail = { viewModel.sendTestGmail() },
             onApplyKey = { viewModel.applyActivationKey(it) },
             onSyncRemote = { viewModel.syncRemoteNow(showFeedback = true) },
             onSaveAdminSettings = { wa, url, pin -> viewModel.saveAdminSettings(wa, url, pin) },
@@ -1064,11 +1064,11 @@ private fun DesktopDisplayPanel(
     state: BmnUiState,
     scannerEngine: UfoneWebScannerEngine,
     onToggleWeb: () -> Unit,
-    onToggleWaAuto: () -> Unit,
+    onToggleGmailAuto: () -> Unit,
     onClearMatches: () -> Unit,
     onCopyAll: () -> Unit,
     onCopySingle: (MatchedNumber) -> Unit,
-    onShareSingle: (MatchedNumber) -> Unit
+    onSendSingleGmail: (MatchedNumber) -> Unit
 ) {
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -1120,20 +1120,20 @@ private fun DesktopDisplayPanel(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // Compact WA AUTO chip tucked cleanly in panel header
+                // Compact MAIL AUTO chip tucked cleanly in panel header
                 Surface(
-                    onClick = onToggleWaAuto,
+                    onClick = onToggleGmailAuto,
                     shape = RoundedCornerShape(6.dp),
-                    color = if (state.waAutoOpen) WhatsAppDark else ObsidianCard,
-                    border = BorderStroke(1.dp, if (state.waAutoOpen) WhatsAppGreen else ObsidianBorder),
-                    modifier = Modifier.testTag("wa_auto_toggle")
+                    color = if (state.gmailAutoSend) Color(0xFF3E180A) else ObsidianCard,
+                    border = BorderStroke(1.dp, if (state.gmailAutoSend) OrangeGlow else ObsidianBorder),
+                    modifier = Modifier.testTag("gmail_auto_toggle")
                 ) {
                     Text(
-                        text = if (state.waAutoOpen) "WA:ON" else "WA:OFF",
+                        text = if (state.gmailAutoSend) "MAIL:ON" else "MAIL:OFF",
                         fontFamily = MonoFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 8.5.sp,
-                        color = if (state.waAutoOpen) WhatsAppGreen else TextMuted,
+                        color = if (state.gmailAutoSend) GoldBright else TextMuted,
                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
                     )
                 }
@@ -1288,7 +1288,7 @@ private fun DesktopDisplayPanel(
                                     serialNumber = state.matchedNumbers.size - index,
                                     item = item,
                                     onCopy = { onCopySingle(item) },
-                                    onShare = { onShareSingle(item) }
+                                    onSendGmail = { onSendSingleGmail(item) }
                                 )
                             }
                         }
@@ -1414,7 +1414,7 @@ private fun EmptyMatchedDesktopState(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Available Ufone numbers matching your series digits appear right here with 1-tap Copy & WhatsApp.",
+                text = "Available Ufone numbers matching your series digits appear right here with 1-tap Copy & Gmail.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextMuted,
                 textAlign = TextAlign.Center
@@ -1428,7 +1428,7 @@ private fun MatchedNumberRowCard(
     serialNumber: Int,
     item: MatchedNumber,
     onCopy: () -> Unit,
-    onShare: () -> Unit
+    onSendGmail: () -> Unit
 ) {
     val timeText = remember(item.timestampMs) {
         SimpleDateFormat("hh:mm:ss a", Locale.US).format(Date(item.timestampMs))
@@ -1521,15 +1521,15 @@ private fun MatchedNumberRowCard(
             modifier = Modifier
                 .size(28.dp)
                 .clip(RoundedCornerShape(7.dp))
-                .background(WhatsAppDark)
-                .border(1.dp, WhatsAppGreen, RoundedCornerShape(7.dp))
-                .clickable(onClick = onShare),
+                .background(Color(0xFF3E180A))
+                .border(1.dp, OrangeGlow, RoundedCornerShape(7.dp))
+                .clickable(onClick = onSendGmail),
             contentAlignment = Alignment.Center
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Send,
-                contentDescription = stringResource(R.string.cd_share_whatsapp),
-                tint = WhatsAppGreen,
+                imageVector = Icons.Rounded.Email,
+                contentDescription = stringResource(R.string.cd_send_gmail),
+                tint = GoldBright,
                 modifier = Modifier.size(14.dp)
             )
         }
@@ -1568,7 +1568,7 @@ private fun BottomActionDock(
     matchedCount: Int,
     onOpenDateLog: () -> Unit,
     onCopyAll: () -> Unit,
-    onShareWhatsApp: () -> Unit
+    onSendGmail: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -1633,26 +1633,26 @@ private fun BottomActionDock(
         }
 
         Button(
-            onClick = onShareWhatsApp,
+            onClick = onSendGmail,
             shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(
-                containerColor = WhatsAppGreen,
-                contentColor = ObsidianDeep
+                containerColor = OrangeGlow,
+                contentColor = Color.White
             ),
             contentPadding = PaddingValues(horizontal = 6.dp),
             modifier = Modifier
                 .weight(1f)
                 .height(48.dp)
-                .testTag("whatsapp_share_button")
+                .testTag("gmail_send_button")
         ) {
             Icon(
-                imageVector = Icons.AutoMirrored.Rounded.Send,
+                imageVector = Icons.Rounded.Email,
                 contentDescription = null,
                 modifier = Modifier.size(16.dp)
             )
             Spacer(modifier = Modifier.width(4.dp))
             Text(
-                text = stringResource(R.string.action_whatsapp),
+                text = stringResource(R.string.action_gmail),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
                 fontSize = 11.sp,

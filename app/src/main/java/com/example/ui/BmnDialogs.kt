@@ -27,9 +27,9 @@ import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Email
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.LockOpen
-import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -93,12 +93,13 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun WhatsAppBindDialog(
+fun GmailBindDialog(
     userId: String,
     deviceId: String,
-    onBind: (String) -> Unit
+    onBind: (email: String, appPassword: String) -> Unit
 ) {
-    var phone by remember { mutableStateOf("") }
+    var gmail by remember { mutableStateOf("") }
+    var appPassword by remember { mutableStateOf("") }
 
     Dialog(
         onDismissRequest = {},
@@ -115,14 +116,14 @@ fun WhatsAppBindDialog(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
-                    imageVector = Icons.Rounded.PhoneAndroid,
+                    imageVector = Icons.Rounded.Email,
                     contentDescription = null,
                     tint = GoldBright,
                     modifier = Modifier.size(22.dp)
                 )
                 Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "ONE-DEVICE REGISTRATION",
+                    text = "GMAIL REGISTRATION",
                     fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 15.sp,
@@ -131,7 +132,7 @@ fun WhatsAppBindDialog(
             }
 
             Text(
-                text = "Register your WhatsApp number to start your 7-day free trial. Matched numbers will be sent to this WhatsApp.",
+                text = "Enter your Gmail address to connect this device and start your 7-day free trial. Matched available Ufone numbers will be sent directly to this Gmail.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary
             )
@@ -144,12 +145,12 @@ fun WhatsAppBindDialog(
             )
 
             OutlinedTextField(
-                value = phone,
-                onValueChange = { phone = it.filter { ch -> ch.isDigit() || ch == '+' }.take(15) },
-                label = { Text("Your WhatsApp Number", color = GoldMuted) },
-                placeholder = { Text("03331234567", color = TextMuted) },
+                value = gmail,
+                onValueChange = { gmail = it.trim().take(80) },
+                label = { Text("Your Gmail Address", color = GoldMuted) },
+                placeholder = { Text("yourname@gmail.com", color = TextMuted) },
                 singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                 colors = OutlinedTextFieldDefaults.colors(
                     focusedBorderColor = GoldPrimary,
                     unfocusedBorderColor = ObsidianBorder,
@@ -158,11 +159,35 @@ fun WhatsAppBindDialog(
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .testTag("whatsapp_bind_input")
+                    .testTag("gmail_bind_input")
+            )
+
+            OutlinedTextField(
+                value = appPassword,
+                onValueChange = { appPassword = it.take(32) },
+                label = { Text("Gmail App Password (Optional · Auto Inbox)", color = GoldMuted) },
+                placeholder = { Text("16-digit Google App Password", color = TextMuted) },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = OrangeGlow,
+                    unfocusedBorderColor = ObsidianBorder,
+                    focusedTextColor = TextPrimary,
+                    unfocusedTextColor = TextPrimary
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("gmail_app_password_input")
+            )
+
+            Text(
+                text = "Tip: Leave App Password empty to send via Gmail app, or add your 16-digit Google App Password for automatic background inbox delivery.",
+                fontSize = 10.sp,
+                color = TextMuted
             )
 
             Button(
-                onClick = { onBind(phone) },
+                onClick = { onBind(gmail, appPassword) },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(
                     containerColor = GoldPrimary,
@@ -171,10 +196,10 @@ fun WhatsAppBindDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(48.dp)
-                    .testTag("whatsapp_bind_submit")
+                    .testTag("gmail_bind_submit")
             ) {
                 Text(
-                    text = "REGISTER & START 7-DAY TRIAL",
+                    text = "CONNECT GMAIL & START TRIAL",
                     fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.Bold,
                     fontSize = 12.sp
@@ -556,15 +581,21 @@ fun DateLogDialog(
                     onClick = { onShareAll(filteredNumbers) },
                     shape = RoundedCornerShape(9.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = WhatsAppGreen,
-                        contentColor = ObsidianDeep
+                        containerColor = OrangeGlow,
+                        contentColor = Color.White
                     ),
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp)
                 ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Email,
+                        contentDescription = null,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
                     Text(
-                        text = "WHATSAPP",
+                        text = "GMAIL",
                         fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 11.sp
@@ -579,9 +610,11 @@ fun DateLogDialog(
 fun AccountAndAdminDialog(
     accessState: AccessState,
     isSyncing: Boolean,
+    isSendingTestEmail: Boolean,
     verifyPin: (String) -> Boolean,
     generateKey: (String, String) -> String,
-    onUpdateWhatsApp: (String) -> Unit,
+    onUpdateGmail: (email: String, appPassword: String?) -> Unit,
+    onSendTestGmail: () -> Unit,
     onApplyKey: (String) -> Unit,
     onSyncRemote: () -> Unit,
     onSaveAdminSettings: (String, String, String) -> Unit,
@@ -589,7 +622,8 @@ fun AccountAndAdminDialog(
 ) {
     val context = LocalContext.current
     var activeTab by remember { mutableStateOf(0) } // 0 = Account, 1 = Admin
-    var userWaInput by remember(accessState.boundWhatsApp) { mutableStateOf(accessState.boundWhatsApp) }
+    var userGmailInput by remember(accessState.boundGmail) { mutableStateOf(accessState.boundGmail) }
+    var appPassInput by remember { mutableStateOf("") }
     var keyInput by remember { mutableStateOf("") }
 
     // Admin tab states
@@ -714,11 +748,12 @@ fun AccountAndAdminDialog(
                 }
 
                 OutlinedTextField(
-                    value = userWaInput,
-                    onValueChange = { userWaInput = it.filter { ch -> ch.isDigit() || ch == '+' }.take(15) },
-                    label = { Text("Bound WhatsApp Number", color = GoldMuted) },
+                    value = userGmailInput,
+                    onValueChange = { userGmailInput = it.trim().take(80) },
+                    label = { Text("Bound Gmail Address", color = GoldMuted) },
+                    placeholder = { Text("yourname@gmail.com", color = TextMuted) },
                     singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = GoldPrimary,
                         unfocusedBorderColor = ObsidianBorder,
@@ -728,23 +763,65 @@ fun AccountAndAdminDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = appPassInput,
+                    onValueChange = { appPassInput = it.take(32) },
+                    label = {
+                        Text(
+                            if (accessState.hasGmailAppPassword) "Gmail App Password (Saved · Enter to change)"
+                            else "Gmail App Password (Optional · Direct Auto-Send)",
+                            color = GoldMuted
+                        )
+                    },
+                    placeholder = { Text("16-digit Google App Password", color = TextMuted) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = OrangeGlow,
+                        unfocusedBorderColor = ObsidianBorder,
+                        focusedTextColor = TextPrimary,
+                        unfocusedTextColor = TextPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     OutlinedButton(
-                        onClick = { onUpdateWhatsApp(userWaInput) },
+                        onClick = {
+                            val passToSave = if (appPassInput.isNotBlank()) appPassInput else null
+                            onUpdateGmail(userGmailInput, passToSave)
+                            appPassInput = ""
+                        },
                         border = BorderStroke(1.dp, GoldPrimary),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Text("SAVE WA", fontFamily = DisplayFontFamily, fontSize = 11.sp, color = GoldBright)
+                        Text("SAVE GMAIL", fontFamily = DisplayFontFamily, fontSize = 10.sp, color = GoldBright)
+                    }
+                    OutlinedButton(
+                        onClick = onSendTestGmail,
+                        enabled = !isSendingTestEmail,
+                        border = BorderStroke(1.dp, EmeraldStart),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            if (isSendingTestEmail) "SENDING..." else "TEST GMAIL",
+                            fontFamily = DisplayFontFamily,
+                            fontSize = 10.sp,
+                            color = EmeraldStart
+                        )
                     }
                     OutlinedButton(
                         onClick = onSyncRemote,
                         enabled = !isSyncing,
                         border = BorderStroke(1.dp, OrangeGlow),
+                        contentPadding = PaddingValues(horizontal = 6.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Rounded.Sync, contentDescription = null, tint = OrangeGlow, modifier = Modifier.size(14.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text("SYNC STATUS", fontFamily = DisplayFontFamily, fontSize = 11.sp, color = GoldBright)
+                        Icon(Icons.Rounded.Sync, contentDescription = null, tint = OrangeGlow, modifier = Modifier.size(13.dp))
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Text("SYNC", fontFamily = DisplayFontFamily, fontSize = 10.sp, color = GoldBright)
                     }
                 }
 

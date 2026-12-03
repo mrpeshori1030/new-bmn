@@ -15,6 +15,7 @@ import com.example.model.SeriesMode
 import com.example.security.AccessGuardManager
 import com.example.security.RemoteControlManager
 import com.example.service.BmnBackgroundService
+import com.example.util.GmailDirectSender
 import com.example.util.ShareAndClipboardHelper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
@@ -45,13 +46,14 @@ data class BmnUiState(
     val showWebView: Boolean = false,
     val siteStatus: String = "Loading Ufone BMN Website (15s)...",
     val matchedNumbers: List<MatchedNumber> = emptyList(),
-    val waAutoOpen: Boolean = false,
+    val gmailAutoSend: Boolean = false,
     val accessState: AccessState = AccessState(),
-    val showWhatsAppBindDialog: Boolean = false,
+    val showGmailBindDialog: Boolean = false,
     val showSeries6Popup: Boolean = false,
     val showDateLogDialog: Boolean = false,
     val showAdminDialog: Boolean = false,
     val isSyncingRemote: Boolean = false,
+    val isSendingTestEmail: Boolean = false,
     val toastMessage: String? = null,
     val dateFilterPreset: DateFilterPreset = DateFilterPreset.ALL,
     val customFromDateMs: Long = defaultStartOfTodayMs(),
@@ -95,9 +97,9 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         BmnUiState(
             series6Input = matchedStore.getLastSeries6Input(),
             matchedNumbers = matchedStore.loadAll(),
-            waAutoOpen = matchedStore.isWaAutoEnabled(),
+            gmailAutoSend = matchedStore.isGmailAutoEnabled() || accessGuard.hasGmailAppPassword(),
             accessState = accessGuard.evaluateAccess(),
-            showWhatsAppBindDialog = !accessGuard.isWhatsAppBound()
+            showGmailBindDialog = !accessGuard.isGmailBound()
         )
     )
     val uiState: StateFlow<BmnUiState> = _uiState.asStateFlow()
@@ -243,13 +245,19 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(showWebView = !it.showWebView) }
     }
 
-    fun toggleWaAutoOpen() {
-        val next = !_uiState.value.waAutoOpen
-        matchedStore.setWaAutoEnabled(next)
+    fun toggleGmailAutoSend() {
+        val next = !_uiState.value.gmailAutoSend
+        matchedStore.setGmailAutoEnabled(next)
+        val modeNote = if (next) {
+            if (accessGuard.hasGmailAppPassword()) "Gmail Auto-Send: ON (Direct Background)"
+            else "Gmail Auto-Send: ON (Opens Gmail on Match)"
+        } else {
+            "Gmail Auto-Send: OFF"
+        }
         _uiState.update {
             it.copy(
-                waAutoOpen = next,
-                toastMessage = if (next) "WA Auto-Open: ON" else "WA Auto-Open: OFF"
+                gmailAutoSend = next,
+                toastMessage = modeNote
             )
         }
     }
@@ -446,7 +454,7 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         if (!_uiState.value.isRunning) return
         val stepCtx = synchronized(tokenToQueryMap) { tokenToQueryMap[stepToken] } ?: return
 
-        var newlyAdded: MatchedNumber? = null
+        val newlyAddedBatch = mutableListOf<MatchedNumber>()
         var updatedList: List<MatchedNumber>? = null
 
         for (raw in candidates) {
@@ -469,13 +477,13 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
             )
             val (added, listAfter) = matchedStore.addIfNew(item)
             if (added) {
-                newlyAdded = item
+                newlyAddedBatch.add(item)
                 updatedList = listAfter
             }
         }
 
         val finalList = updatedList ?: return
-        val latest = newlyAdded ?: return
+        val latest = newlyAddedBatch.lastOrNull() ?: return
 
         _uiState.update {
             it.copy(
@@ -495,15 +503,148 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
             matchedCount = finalList.size
         )
 
-        if (_uiState.value.waAutoOpen && isForegroundVisible) {
-            val boundWa = _uiState.value.accessState.boundWhatsApp
-            if (boundWa.isNotBlank()) {
-                ShareAndClipboardHelper.openWhatsAppChat(
-                    context = appContext,
-                    rawPhone = boundWa,
-                    message = ShareAndClipboardHelper.buildSingleNumberShareText(latest)
+        if (_uiState.value.gmailAutoSend) {
+            val boundGmail = _uiState.value.accessState.boundGmail
+            if (boundGmail.isNotBlank()) {
+                val subject = if (newlyAddedBatch.size == 1) {
+                    ShareAndClipboardHelper.buildSingleNumberEmailSubject(latest)
+                } else {
+                    ShareAndClipboardHelper.buildMatchedEmailSubject(newlyAddedBatch.size)
+                }
+                val body = if (newlyAddedBatch.size == 1) {
+                    ShareAndClipboardHelper.buildSingleNumberShareText(latest)
+                } else {
+                    ShareAndClipboardHelper.buildMatchedShareText(newlyAddedBatch)
+                }
+
+                if (accessGuard.hasGmailAppPassword()) {
+                    val pass = accessGuard.getGmailAppPassword()
+                    viewModelScope.launch {
+                        val res = GmailDirectSender.sendEmail(
+                            gmailAddress = boundGmail,
+                            appPassword = pass,
+                            subject = subject,
+                            body = body
+                        )
+                        res.fold(
+                            onSuccess = {
+                                _uiState.update {
+                                    it.copy(siteStatus = "SENT TO GMAIL: ${latest.formatted}")
+                                }
+                            },
+                            onFailure = { err ->
+                                _uiState.update {
+                                    it.copy(toastMessage = "Gmail send failed: ${err.message?.take(60) ?: "Check App Password"}")
+                                }
+                            }
+                        )
+                    }
+                } else if (isForegroundVisible) {
+                    ShareAndClipboardHelper.openGmailCompose(
+                        context = appContext,
+                        recipientGmail = boundGmail,
+                        subject = subject,
+                        body = body
+                    )
+                }
+            }
+        }
+    }
+
+    fun sendSingleToGmail(item: MatchedNumber) {
+        val boundGmail = _uiState.value.accessState.boundGmail
+        val subject = ShareAndClipboardHelper.buildSingleNumberEmailSubject(item)
+        val body = ShareAndClipboardHelper.buildSingleNumberShareText(item)
+        dispatchManualGmail(boundGmail, subject, body)
+    }
+
+    fun sendListToGmail(items: List<MatchedNumber>) {
+        if (items.isEmpty()) {
+            _uiState.update { it.copy(toastMessage = "No matched numbers to send yet") }
+            return
+        }
+        val boundGmail = _uiState.value.accessState.boundGmail
+        val subject = ShareAndClipboardHelper.buildMatchedEmailSubject(items.size)
+        val body = ShareAndClipboardHelper.buildMatchedShareText(items)
+        dispatchManualGmail(boundGmail, subject, body)
+    }
+
+    private fun dispatchManualGmail(boundGmail: String, subject: String, body: String) {
+        if (boundGmail.isNotBlank() && accessGuard.hasGmailAppPassword()) {
+            val pass = accessGuard.getGmailAppPassword()
+            viewModelScope.launch {
+                val res = GmailDirectSender.sendEmail(
+                    gmailAddress = boundGmail,
+                    appPassword = pass,
+                    subject = subject,
+                    body = body
+                )
+                res.fold(
+                    onSuccess = {
+                        _uiState.update { it.copy(toastMessage = "Sent directly to $boundGmail") }
+                    },
+                    onFailure = {
+                        ShareAndClipboardHelper.openGmailCompose(
+                            context = appContext,
+                            recipientGmail = boundGmail,
+                            subject = subject,
+                            body = body
+                        )
+                    }
                 )
             }
+        } else {
+            ShareAndClipboardHelper.openGmailCompose(
+                context = appContext,
+                recipientGmail = boundGmail,
+                subject = subject,
+                body = body
+            )
+        }
+    }
+
+    fun sendTestGmail() {
+        val boundGmail = accessGuard.getBoundGmail()
+        val pass = accessGuard.getGmailAppPassword()
+        if (boundGmail.isBlank()) {
+            _uiState.update { it.copy(toastMessage = "Please save your Gmail address first") }
+            return
+        }
+        if (pass.length < 8) {
+            ShareAndClipboardHelper.openGmailCompose(
+                context = appContext,
+                recipientGmail = boundGmail,
+                subject = "Hidayat BMN Gmail Test",
+                body = "Your Hidayat BMN Searcher is connected to $boundGmail."
+            )
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(isSendingTestEmail = true) }
+            val res = GmailDirectSender.sendEmail(
+                gmailAddress = boundGmail,
+                appPassword = pass,
+                subject = "Hidayat BMN Connected Successfully",
+                body = "Assalam-o-Alaikum!\n\nYour Hidayat BMN Searcher app (ID: ${accessGuard.getUserId()}) is now directly connected to $boundGmail.\nEvery available Ufone number found will be sent straight to this inbox automatically."
+            )
+            res.fold(
+                onSuccess = {
+                    _uiState.update {
+                        it.copy(
+                            isSendingTestEmail = false,
+                            toastMessage = "Test email delivered to $boundGmail!"
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    _uiState.update {
+                        it.copy(
+                            isSendingTestEmail = false,
+                            toastMessage = "Gmail error: ${err.message?.take(70) ?: "Check 16-digit App Password"}"
+                        )
+                    }
+                }
+            )
         }
     }
 
@@ -517,37 +658,55 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun bindWhatsApp(phone: String) {
-        val result = accessGuard.bindWhatsAppNumber(phone)
+    fun bindGmail(email: String, appPassword: String = "") {
+        val result = accessGuard.bindGmailAccount(email, appPassword)
         result.fold(
             onSuccess = { saved ->
+                val hasPass = accessGuard.hasGmailAppPassword()
+                if (hasPass) {
+                    matchedStore.setGmailAutoEnabled(true)
+                }
                 _uiState.update {
                     it.copy(
                         accessState = accessGuard.evaluateAccess(),
-                        showWhatsAppBindDialog = false,
-                        toastMessage = "WhatsApp bound to this device: $saved"
+                        gmailAutoSend = if (hasPass) true else it.gmailAutoSend,
+                        showGmailBindDialog = false,
+                        toastMessage = if (hasPass) {
+                            "Gmail connected with Auto-Send: $saved"
+                        } else {
+                            "Gmail registered: $saved"
+                        }
                     )
                 }
             },
             onFailure = { err ->
-                _uiState.update { it.copy(toastMessage = err.message ?: "Invalid WhatsApp number") }
+                _uiState.update { it.copy(toastMessage = err.message ?: "Invalid Gmail address") }
             }
         )
     }
 
-    fun updateWhatsAppFromAccount(phone: String) {
-        val result = accessGuard.updateWhatsAppNumberOnSameDevice(phone)
+    fun updateGmailFromAccount(email: String, appPassword: String?) {
+        val result = accessGuard.updateGmailOnSameDevice(email, appPassword)
         result.fold(
             onSuccess = { saved ->
+                val hasPass = accessGuard.hasGmailAppPassword()
+                if (hasPass) {
+                    matchedStore.setGmailAutoEnabled(true)
+                }
                 _uiState.update {
                     it.copy(
                         accessState = accessGuard.evaluateAccess(),
-                        toastMessage = "WhatsApp updated: $saved"
+                        gmailAutoSend = if (hasPass) true else it.gmailAutoSend,
+                        toastMessage = if (hasPass) {
+                            "Gmail & Auto-Send updated: $saved"
+                        } else {
+                            "Gmail updated: $saved"
+                        }
                     )
                 }
             },
             onFailure = { err ->
-                _uiState.update { it.copy(toastMessage = err.message ?: "Invalid number") }
+                _uiState.update { it.copy(toastMessage = err.message ?: "Invalid Gmail address") }
             }
         )
     }

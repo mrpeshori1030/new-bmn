@@ -79,10 +79,10 @@ class MatchedNumbersStore(context: Context) {
         prefs.edit().remove(KEY_ITEMS).apply()
     }
 
-    fun isWaAutoEnabled(): Boolean = prefs.getBoolean(KEY_WA_AUTO, false)
+    fun isGmailAutoEnabled(): Boolean = prefs.getBoolean(KEY_GMAIL_AUTO, false)
 
-    fun setWaAutoEnabled(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_WA_AUTO, enabled).apply()
+    fun setGmailAutoEnabled(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_GMAIL_AUTO, enabled).apply()
     }
 
     fun getLastSeries6Input(): String = prefs.getString(KEY_SERIES6_INPUT, "2324") ?: "2324"
@@ -94,7 +94,7 @@ class MatchedNumbersStore(context: Context) {
     companion object {
         private const val PREFS_NAME = "hidayat_bmn_matches_v2"
         private const val KEY_ITEMS = "matched_items_json"
-        private const val KEY_WA_AUTO = "wa_auto_enabled"
+        private const val KEY_GMAIL_AUTO = "gmail_auto_enabled"
         private const val KEY_SERIES6_INPUT = "series6_input"
         const val MAX_STORED_ITEMS = 3000
     }

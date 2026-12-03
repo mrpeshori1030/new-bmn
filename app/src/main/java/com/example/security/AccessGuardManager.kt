@@ -13,7 +13,7 @@ import javax.crypto.spec.SecretKeySpec
 /**
  * Manages:
  * - Unique persistent User ID (HYD-XXXX)
- * - One-Device Lock binding WhatsApp number to ANDROID_ID
+ * - One-Device Lock binding Gmail address to ANDROID_ID
  * - 7-Day Free Trial with anti-clock-rollback guard
  * - Offline signed Admin Keys (+7D, +15D, +30D, +365D, OFF) with editable PIN (default 7860)
  * - Remote GitHub Control override state
@@ -72,36 +72,52 @@ class AccessGuardManager(context: Context) {
 
     fun getDeviceIdShort(): String = "DEV-${prefs.getString(KEY_DEVICE_HASH, "00000000") ?: "00000000"}"
 
-    fun getBoundWhatsApp(): String = prefs.getString(KEY_BOUND_WA, "") ?: ""
+    fun getBoundGmail(): String = prefs.getString(KEY_BOUND_GMAIL, "") ?: ""
 
-    fun isWhatsAppBound(): Boolean = getBoundWhatsApp().isNotBlank()
+    fun isGmailBound(): Boolean = getBoundGmail().isNotBlank()
 
-    fun bindWhatsAppNumber(rawPhone: String): Result<String> {
-        val cleaned = normalizePhone(rawPhone)
-        if (cleaned.length < 10) {
-            return Result.failure(IllegalArgumentException("Enter a valid WhatsApp number (e.g. 03331234567)"))
+    fun getGmailAppPassword(): String = prefs.getString(KEY_GMAIL_APP_PASS, "") ?: ""
+
+    fun hasGmailAppPassword(): Boolean = getGmailAppPassword().length >= 8
+
+    fun bindGmailAccount(rawEmail: String, rawAppPassword: String = ""): Result<String> {
+        val cleaned = normalizeEmail(rawEmail)
+        if (!isValidEmail(cleaned)) {
+            return Result.failure(IllegalArgumentException("Enter a valid Gmail address (e.g. name@gmail.com)"))
         }
-        val existing = getBoundWhatsApp()
+        val existing = getBoundGmail()
         val existingDevice = prefs.getString(KEY_BOUND_DEVICE, "") ?: ""
         if (existing.isNotBlank() && existingDevice.isNotBlank() && existingDevice != androidId) {
-            return Result.failure(IllegalStateException("This WhatsApp number is locked to another device."))
+            return Result.failure(IllegalStateException("This Gmail is locked to another device."))
         }
-        prefs.edit()
-            .putString(KEY_BOUND_WA, cleaned)
+        val cleanPass = rawAppPassword.filterNot { it.isWhitespace() }
+        val edit = prefs.edit()
+            .putString(KEY_BOUND_GMAIL, cleaned)
             .putString(KEY_BOUND_DEVICE, androidId)
-            .apply()
+        if (cleanPass.isNotEmpty()) {
+            edit.putString(KEY_GMAIL_APP_PASS, cleanPass)
+        }
+        edit.apply()
         return Result.success(cleaned)
     }
 
-    fun updateWhatsAppNumberOnSameDevice(rawPhone: String): Result<String> {
-        val cleaned = normalizePhone(rawPhone)
-        if (cleaned.length < 10) {
-            return Result.failure(IllegalArgumentException("Enter a valid WhatsApp number"))
+    fun updateGmailOnSameDevice(rawEmail: String, rawAppPassword: String? = null): Result<String> {
+        val cleaned = normalizeEmail(rawEmail)
+        if (!isValidEmail(cleaned)) {
+            return Result.failure(IllegalArgumentException("Enter a valid Gmail address"))
         }
-        prefs.edit()
-            .putString(KEY_BOUND_WA, cleaned)
+        val edit = prefs.edit()
+            .putString(KEY_BOUND_GMAIL, cleaned)
             .putString(KEY_BOUND_DEVICE, androidId)
-            .apply()
+        if (rawAppPassword != null) {
+            val cleanPass = rawAppPassword.filterNot { it.isWhitespace() }
+            if (cleanPass.isEmpty()) {
+                edit.remove(KEY_GMAIL_APP_PASS)
+            } else {
+                edit.putString(KEY_GMAIL_APP_PASS, cleanPass)
+            }
+        }
+        edit.apply()
         return Result.success(cleaned)
     }
 
@@ -221,7 +237,8 @@ class AccessGuardManager(context: Context) {
         val now = effectiveNowMs()
         val userId = getUserId()
         val deviceShort = getDeviceIdShort()
-        val boundWa = getBoundWhatsApp()
+        val boundGmail = getBoundGmail()
+        val hasAppPass = hasGmailAppPassword()
         val adminWa = getAdminWhatsApp()
         val remoteUrl = getRemoteControlUrl()
 
@@ -235,7 +252,8 @@ class AccessGuardManager(context: Context) {
             return AccessState(
                 userId = userId,
                 deviceIdShort = deviceShort,
-                boundWhatsApp = boundWa,
+                boundGmail = boundGmail,
+                hasGmailAppPassword = hasAppPass,
                 isLocked = true,
                 lockTitle = "SERVICE PAUSED BY ADMIN",
                 lockReason = remoteMsg.ifBlank {
@@ -253,7 +271,8 @@ class AccessGuardManager(context: Context) {
             return AccessState(
                 userId = userId,
                 deviceIdShort = deviceShort,
-                boundWhatsApp = boundWa,
+                boundGmail = boundGmail,
+                hasGmailAppPassword = hasAppPass,
                 isLocked = true,
                 lockTitle = "ACCESS DISABLED",
                 lockReason = "Your ID ($userId) has been disabled by Admin. Contact Admin to reactivate.",
@@ -274,7 +293,8 @@ class AccessGuardManager(context: Context) {
             return AccessState(
                 userId = userId,
                 deviceIdShort = deviceShort,
-                boundWhatsApp = boundWa,
+                boundGmail = boundGmail,
+                hasGmailAppPassword = hasAppPass,
                 isLocked = false,
                 daysRemaining = remainingDays,
                 isSubscribed = true,
@@ -291,7 +311,8 @@ class AccessGuardManager(context: Context) {
             return AccessState(
                 userId = userId,
                 deviceIdShort = deviceShort,
-                boundWhatsApp = boundWa,
+                boundGmail = boundGmail,
+                hasGmailAppPassword = hasAppPass,
                 isLocked = false,
                 daysRemaining = remainingDays,
                 isSubscribed = false,
@@ -304,7 +325,8 @@ class AccessGuardManager(context: Context) {
         return AccessState(
             userId = userId,
             deviceIdShort = deviceShort,
-            boundWhatsApp = boundWa,
+            boundGmail = boundGmail,
+            hasGmailAppPassword = hasAppPass,
             isLocked = true,
             lockTitle = "7-DAY TRIAL EXPIRED",
             lockReason = "Your 7-day free trial has ended. Contact Admin with your ID ($userId) to continue.",
@@ -334,15 +356,13 @@ class AccessGuardManager(context: Context) {
         return bytes.joinToString("") { "%02x".format(it) }
     }
 
-    private fun normalizePhone(raw: String): String {
-        val digits = raw.filter { it.isDigit() }
-        return when {
-            digits.startsWith("03") && digits.length == 11 -> "+92${digits.substring(1)}"
-            digits.startsWith("923") && digits.length == 12 -> "+$digits"
-            digits.startsWith("3") && digits.length == 10 -> "+92$digits"
-            digits.isNotEmpty() -> "+$digits"
-            else -> ""
-        }
+    private fun normalizeEmail(raw: String): String = raw.trim().lowercase(Locale.US)
+
+    private fun isValidEmail(email: String): Boolean {
+        return email.length >= 6 &&
+            email.contains("@") &&
+            email.substringAfter("@").contains(".") &&
+            android.util.Patterns.EMAIL_ADDRESS.matcher(email).matches()
     }
 
     companion object {
@@ -352,7 +372,8 @@ class AccessGuardManager(context: Context) {
         private const val KEY_FIRST_LAUNCH_MS = "first_launch_ms"
         private const val KEY_MAX_SEEN_WALL_MS = "max_seen_wall_ms"
         private const val KEY_MAX_ELAPSED_MS = "max_elapsed_ms"
-        private const val KEY_BOUND_WA = "bound_whatsapp"
+        private const val KEY_BOUND_GMAIL = "bound_gmail"
+        private const val KEY_GMAIL_APP_PASS = "gmail_app_password"
         private const val KEY_BOUND_DEVICE = "bound_device"
         private const val KEY_ACTIVATED_UNTIL_MS = "activated_until_ms"
         private const val KEY_MANUAL_REVOKED = "manual_revoked"
