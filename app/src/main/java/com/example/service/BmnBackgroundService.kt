@@ -36,12 +36,11 @@ class BmnBackgroundService : Service() {
             }
             ACTION_START, ACTION_UPDATE -> {
                 val seriesTitle = intent.getStringExtra(EXTRA_SERIES).orEmpty().ifBlank { "Series Search" }
-                val currentQuery = intent.getStringExtra(EXTRA_QUERY).orEmpty().ifBlank { "Initializing..." }
-                val speedLabel = intent.getStringExtra(EXTRA_SPEED).orEmpty().ifBlank { "MEDIUM" }
+                val currentQuery = intent.getStringExtra(EXTRA_QUERY).orEmpty().ifBlank { "Connecting..." }
                 val matchedCount = intent.getIntExtra(EXTRA_MATCHED_COUNT, 0)
 
                 acquireWakeLock()
-                val notification = buildOngoingNotification(seriesTitle, currentQuery, speedLabel, matchedCount)
+                val notification = buildOngoingNotification(seriesTitle, currentQuery, matchedCount)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                     startForeground(
                         ONGOING_NOTIFICATION_ID,
@@ -68,7 +67,7 @@ class BmnBackgroundService : Service() {
         val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager ?: return
         wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HidayatBMN::SearchWakeLock").apply {
             setReferenceCounted(false)
-            acquire(6L * 60L * 60L * 1000L) // Up to 6h continuous session, released immediately on STOP
+            acquire(6L * 60L * 60L * 1000L)
         }
     }
 
@@ -86,7 +85,6 @@ class BmnBackgroundService : Service() {
     private fun buildOngoingNotification(
         seriesTitle: String,
         currentQuery: String,
-        speedLabel: String,
         matchedCount: Int
     ): Notification {
         val openIntent = Intent(this, MainActivity::class.java).apply {
@@ -111,7 +109,7 @@ class BmnBackgroundService : Service() {
 
         return NotificationCompat.Builder(this, CHANNEL_ONGOING)
             .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("Hidayat BMN · $seriesTitle ($speedLabel)")
+            .setContentTitle("Hidayat BMN · $seriesTitle")
             .setContentText("Searching: $currentQuery  |  Found: $matchedCount")
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -168,14 +166,12 @@ class BmnBackgroundService : Service() {
             context: Context,
             seriesTitle: String,
             currentQuery: String,
-            speedLabel: String,
             matchedCount: Int
         ) {
             val intent = Intent(context, BmnBackgroundService::class.java).apply {
                 action = ACTION_UPDATE
                 putExtra(EXTRA_SERIES, seriesTitle)
                 putExtra(EXTRA_QUERY, currentQuery)
-                putExtra(EXTRA_SPEED, speedLabel)
                 putExtra(EXTRA_MATCHED_COUNT, matchedCount)
             }
             try {

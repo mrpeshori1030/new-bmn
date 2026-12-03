@@ -12,11 +12,11 @@ import com.example.model.DateFilterPreset
 import com.example.model.MatchedNumber
 import com.example.model.Series5Variant
 import com.example.model.SeriesMode
-import com.example.model.SpeedMode
 import com.example.security.AccessGuardManager
 import com.example.security.RemoteControlManager
 import com.example.service.BmnBackgroundService
 import com.example.util.ShareAndClipboardHelper
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.Calendar
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
@@ -34,13 +35,15 @@ data class BmnUiState(
     val series5Variant: Series5Variant = Series5Variant.TRIPLE_222,
     val series6Input: String = "2324",
     val series6StrictNine: Boolean = true,
-    val speedMode: SpeedMode = SpeedMode.MEDIUM,
+    val warmupSecondsLeft: Int = WARMUP_TOTAL_SECONDS,
+    val isWebReady: Boolean = false,
+    val isSearchBoxConnected: Boolean = false,
+    val isBoxSyncedOnStep: Boolean = false,
     val isRunning: Boolean = false,
     val currentQuery: String = "",
     val stepCount: Long = 0L,
     val showWebView: Boolean = false,
-    val isWebReady: Boolean = false,
-    val siteStatus: String = "Ready · Tap START to search",
+    val siteStatus: String = "Loading Ufone BMN Website (15s)...",
     val matchedNumbers: List<MatchedNumber> = emptyList(),
     val waAutoOpen: Boolean = false,
     val accessState: AccessState = AccessState(),
@@ -53,7 +56,13 @@ data class BmnUiState(
     val dateFilterPreset: DateFilterPreset = DateFilterPreset.ALL,
     val customFromDateMs: Long = defaultStartOfTodayMs(),
     val customToDateMs: Long = defaultEndOfTodayMs()
-)
+) {
+    val isWarmupComplete: Boolean get() = warmupSecondsLeft <= 0
+
+    companion object {
+        const val WARMUP_TOTAL_SECONDS = 15
+    }
+}
 
 private fun defaultStartOfTodayMs(): Long {
     val cal = Calendar.getInstance().apply {
@@ -97,6 +106,7 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
     private val tokenToQueryMap = LinkedHashMap<Long, ActiveStepContext>(16, 0.75f, false)
 
     private var searchJob: Job? = null
+    private var warmupJob: Job? = null
     private var remotePollJob: Job? = null
     private var isForegroundVisible: Boolean = true
 
@@ -104,6 +114,17 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         appContext = appContext,
         onPageReadyChanged = { ready ->
             _uiState.update { it.copy(isWebReady = ready) }
+        },
+        onSearchBoxConnected = { connected ->
+            _uiState.update {
+                it.copy(
+                    isSearchBoxConnected = connected,
+                    siteStatus = if (!it.isRunning && it.isWarmupComplete) {
+                        if (connected) "Ufone Search Bar Connected · Tap START"
+                        else "Connecting to Ufone search bar..."
+                    } else it.siteStatus
+                )
+            }
         },
         onSiteStatusUpdate = { status ->
             _uiState.update { it.copy(siteStatus = status) }
@@ -118,7 +139,50 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
             stopSearch()
         }
         scannerEngine.loadUfonePortal()
+        startLaunchWarmupCountdown()
         startRemoteSyncLoop()
+    }
+
+    /**
+     * Runs a smooth 15-second launch countdown at the top of the app while Ufone's official
+     * buysim.php page loads completely and connects its search bar.
+     */
+    private fun startLaunchWarmupCountdown() {
+        warmupJob?.cancel()
+        warmupJob = viewModelScope.launch {
+            for (sec in BmnUiState.WARMUP_TOTAL_SECONDS downTo 1) {
+                _uiState.update {
+                    it.copy(
+                        warmupSecondsLeft = sec,
+                        siteStatus = if (it.isSearchBoxConnected) {
+                            "Ufone Search Bar Ready · Starting in ${sec}s"
+                        } else {
+                            "Loading Ufone Website · Ready in ${sec}s"
+                        }
+                    )
+                }
+                if (sec % 3 == 0 && scannerEngine.isPageReady) {
+                    scannerEngine.probeSearchBoxReady()
+                }
+                delay(1000L)
+            }
+            scannerEngine.probeSearchBoxReady()
+            _uiState.update {
+                it.copy(
+                    warmupSecondsLeft = 0,
+                    siteStatus = if (it.isSearchBoxConnected || it.isWebReady) {
+                        "Ufone Website Connected · Select Series & Tap START"
+                    } else {
+                        "Ufone Website Loading · Tap START when ready"
+                    }
+                )
+            }
+        }
+    }
+
+    fun retryWebsiteConnection() {
+        scannerEngine.reloadPortal()
+        startLaunchWarmupCountdown()
     }
 
     fun onActivityVisibilityChanged(visible: Boolean) {
@@ -130,8 +194,8 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
 
     /**
      * Strict Selection-Before-Start Rule:
-     * Tapping any series button ONLY selects & highlights it and updates the status strip.
-     * Execution NEVER begins until the user taps START.
+     * Tapping any series button ONLY selects & highlights it and updates status.
+     * Search NEVER starts until user presses START.
      */
     fun selectSeries(mode: SeriesMode) {
         if (_uiState.value.isRunning) {
@@ -142,7 +206,12 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSeries = mode,
                 currentQuery = "",
                 stepCount = 0L,
-                siteStatus = "Selected: ${mode.shortName} · Tap START",
+                isBoxSyncedOnStep = false,
+                siteStatus = if (it.isWarmupComplete) {
+                    "Selected: ${mode.shortName} · Tap START"
+                } else {
+                    "Selected: ${mode.shortName} · Ready in ${it.warmupSecondsLeft}s"
+                },
                 showSeries6Popup = (mode == SeriesMode.SERIES_6)
             )
         }
@@ -170,19 +239,6 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(series5Variant = variant) }
     }
 
-    fun selectSpeed(speed: SpeedMode) {
-        _uiState.update {
-            it.copy(
-                speedMode = speed,
-                siteStatus = if (it.isRunning) {
-                    "Speed: ${speed.label} (${speed.subtitle})"
-                } else {
-                    "Speed set: ${speed.label} · Tap START"
-                }
-            )
-        }
-    }
-
     fun toggleWebView() {
         _uiState.update { it.copy(showWebView = !it.showWebView) }
     }
@@ -207,6 +263,13 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val state = _uiState.value
+        if (!state.isWarmupComplete) {
+            _uiState.update {
+                it.copy(toastMessage = "Please wait ${state.warmupSecondsLeft}s for Ufone website to connect")
+            }
+            return
+        }
+
         if (state.selectedSeries == SeriesMode.SERIES_6) {
             val clean = state.series6Input.filter { it.isDigit() }
             if (clean.length !in 4..7) {
@@ -226,14 +289,17 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 isRunning = true,
+                isBoxSyncedOnStep = false,
                 showSeries6Popup = false,
-                siteStatus = "Starting ${it.selectedSeries.shortName}..."
+                siteStatus = "Connecting to Ufone search bar..."
             )
         }
 
         searchJob?.cancel()
         searchJob = viewModelScope.launch {
             var stepIndex = 0L
+            var consecutiveMisses = 0
+
             while (isActive && _uiState.value.isRunning) {
                 // Re-check trial / remote access on every step
                 val currentAccess = accessGuard.evaluateAccess()
@@ -243,7 +309,7 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                     break
                 }
 
-                // Wait gently for Ufone portal page to finish initial load
+                // Wait for Ufone website to finish loading
                 var waitTicks = 0
                 while (!scannerEngine.isPageReady && isActive && _uiState.value.isRunning) {
                     delay(400L)
@@ -256,7 +322,6 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                 if (!isActive || !_uiState.value.isRunning) break
 
                 val snapshot = _uiState.value
-                val speed = snapshot.speedMode
                 val query = SeriesGenerator.queryAt(
                     mode = snapshot.selectedSeries,
                     stepIndex = stepIndex,
@@ -286,7 +351,7 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         currentQuery = query,
                         stepCount = stepIndex + 1L,
-                        siteStatus = "Searching: $query"
+                        siteStatus = "Searching on Ufone: $query"
                     )
                 }
 
@@ -294,27 +359,68 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                     context = appContext,
                     seriesTitle = snapshot.selectedSeries.shortName,
                     currentQuery = query,
-                    speedLabel = speed.label,
                     matchedCount = _uiState.value.matchedNumbers.size
                 )
 
                 val stepStartMs = System.currentTimeMillis()
-                // Submit query STRICTLY ONCE into Ufone's single search box
-                scannerEngine.submitQueryOnce(token, query)
 
-                // Multi-pass zero-miss capture aligned to active SpeedMode
-                delay(speed.settleWaitMs)
+                // Strictly verify the query was typed into Ufone's real search bar & submitted ONCE
+                val resultDeferred = CompletableDeferred<String>()
+                scannerEngine.submitQueryOnce(token, query) { res ->
+                    if (!resultDeferred.isCompleted) resultDeferred.complete(res)
+                }
+                val submitResult = withTimeoutOrNull(4000L) { resultDeferred.await() } ?: "TIMEOUT"
+
+                if (!submitResult.startsWith("OK:")) {
+                    consecutiveMisses++
+                    _uiState.update {
+                        it.copy(
+                            isBoxSyncedOnStep = false,
+                            siteStatus = "Reconnecting Ufone search bar ($consecutiveMisses)..."
+                        )
+                    }
+                    if (consecutiveMisses >= 4) {
+                        consecutiveMisses = 0
+                        scannerEngine.reloadPortal()
+                        delay(3000L)
+                    } else {
+                        delay(1200L)
+                    }
+                    // NEVER advance stepIndex until Ufone's real search bar confirms submission!
+                    continue
+                }
+
+                consecutiveMisses = 0
+                _uiState.update {
+                    it.copy(
+                        isBoxSyncedOnStep = true,
+                        isSearchBoxConnected = true,
+                        siteStatus = "Synced on Ufone Box: $query"
+                    )
+                }
+
+                // Natural official Ufone website speed: wait for real website response & scan multi-pass
+                delay(NATURAL_SETTLE_WAIT_MS)
+                if (!isActive || !_uiState.value.isRunning) break
+
+                // If Ufone form submit reloaded the page, wait gently until finished (max 4s)
+                var reloadWait = 0
+                while (!scannerEngine.isPageReady && reloadWait < 12 && isActive && _uiState.value.isRunning) {
+                    delay(350L)
+                    reloadWait++
+                }
+                if (!isActive || !_uiState.value.isRunning) break
+
+                scannerEngine.scanDomNow(token)
+
+                delay(NATURAL_FINAL_PASS_MS)
                 if (!isActive || !_uiState.value.isRunning) break
                 scannerEngine.scanDomNow(token)
 
-                delay(speed.finalPassDelayMs)
-                if (!isActive || !_uiState.value.isRunning) break
-                scannerEngine.scanDomNow(token)
-
-                // Safe human-like remaining pace delay (Normal / Medium / High)
-                val targetStepDuration = Random.nextLong(speed.minStepDelayMs, speed.maxStepDelayMs + 1L)
+                // Natural smooth website rhythm (~3.3s - 4.0s per search)
+                val targetDuration = Random.nextLong(NATURAL_MIN_STEP_MS, NATURAL_MAX_STEP_MS + 1L)
                 val elapsed = System.currentTimeMillis() - stepStartMs
-                val remaining = (targetStepDuration - elapsed).coerceAtLeast(350L)
+                val remaining = (targetDuration - elapsed).coerceAtLeast(450L)
                 delay(remaining)
 
                 stepIndex++
@@ -325,10 +431,12 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
     fun stopSearch() {
         searchJob?.cancel()
         searchJob = null
+        scannerEngine.resetActiveStep()
         BmnBackgroundService.stop(appContext)
         _uiState.update {
             it.copy(
                 isRunning = false,
+                isBoxSyncedOnStep = false,
                 siteStatus = "STOPPED · Selected: ${it.selectedSeries.shortName}"
             )
         }
@@ -384,7 +492,6 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
             context = appContext,
             seriesTitle = _uiState.value.selectedSeries.shortName,
             currentQuery = _uiState.value.currentQuery.ifBlank { latest.matchedQuery },
-            speedLabel = _uiState.value.speedMode.label,
             matchedCount = finalList.size
         )
 
@@ -578,6 +685,7 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         stopSearch()
+        warmupJob?.cancel()
         remotePollJob?.cancel()
         BmnBackgroundService.onStopFromNotification = null
         scannerEngine.destroy()
@@ -589,4 +697,12 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         val query: String,
         val strictNine: Boolean
     )
+
+    companion object {
+        // Natural official Ufone website speed (single safe rhythm, no speed modes)
+        private const val NATURAL_SETTLE_WAIT_MS = 1350L
+        private const val NATURAL_FINAL_PASS_MS = 700L
+        private const val NATURAL_MIN_STEP_MS = 3300L
+        private const val NATURAL_MAX_STEP_MS = 4000L
+    }
 }

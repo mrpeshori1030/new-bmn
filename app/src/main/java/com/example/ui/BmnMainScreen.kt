@@ -6,6 +6,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -16,6 +17,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -23,6 +25,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -41,9 +44,11 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.HourglassTop
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.ListAlt
@@ -105,7 +110,6 @@ import com.example.model.AccessState
 import com.example.model.MatchedNumber
 import com.example.model.Series5Variant
 import com.example.model.SeriesMode
-import com.example.model.SpeedMode
 import com.example.ui.theme.CrimsonDark
 import com.example.ui.theme.CrimsonStop
 import com.example.ui.theme.DisplayFontFamily
@@ -149,63 +153,63 @@ fun BmnMainScreen(
             .fillMaxSize()
             .background(ObsidianDeep)
             .drawBehind {
-                // Luxury dual ambient Dark-Gold & Orange-Glow atmosphere
+                // Luxury ambient Dark-Gold & Orange-Glow atmosphere
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0x28FF6D00), Color.Transparent),
-                        center = Offset(size.width * 0.15f, size.height * 0.08f),
-                        radius = size.width * 0.72f
+                        colors = listOf(Color(0x2EFF6D00), Color.Transparent),
+                        center = Offset(size.width * 0.14f, size.height * 0.06f),
+                        radius = size.width * 0.76f
                     ),
-                    radius = size.width * 0.72f,
-                    center = Offset(size.width * 0.15f, size.height * 0.08f)
+                    radius = size.width * 0.76f,
+                    center = Offset(size.width * 0.14f, size.height * 0.06f)
                 )
                 drawCircle(
                     brush = Brush.radialGradient(
-                        colors = listOf(Color(0x22FFB300), Color.Transparent),
-                        center = Offset(size.width * 0.88f, size.height * 0.88f),
-                        radius = size.width * 0.68f
+                        colors = listOf(Color(0x24FFB300), Color.Transparent),
+                        center = Offset(size.width * 0.88f, size.height * 0.90f),
+                        radius = size.width * 0.70f
                     ),
-                    radius = size.width * 0.68f,
-                    center = Offset(size.width * 0.88f, size.height * 0.88f)
+                    radius = size.width * 0.70f,
+                    center = Offset(size.width * 0.88f, size.height * 0.90f)
                 )
             }
     ) {
-        // 100% single-screen no-scroll outer layout
+        // 100% single-screen, no-scroll outer layout
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .then(if (isLocked) Modifier.blur(18.dp) else Modifier)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(7.dp)
         ) {
-            // 1. TOP HEADER BAR
+            // 1. TOP HEADER BAR WITH BOLD GOLD SIM EMBLEM & UNIQUE USER ID BADGE
             TopHeaderBar(
                 accessState = state.accessState,
                 onBadgeClick = { viewModel.openAdminDialog() }
             )
 
-            // 2. LIVE TELEMETRY & STATUS STRIP (PURE DIGITS — NO PREFIX LOOP)
+            // 2. TOP 15-SECOND WEBSITE WARMUP COUNTDOWN / LIVE UFONE CONNECTION STRIP
+            WarmupAndConnectionBanner(
+                state = state,
+                onRetry = { viewModel.retryWebsiteConnection() }
+            )
+
+            // 3. LIVE STATUS & PURE SERIES NUMBER TELEMETRY CARD
             LiveStatusStrip(state = state)
 
-            // 3. BOLD START / STOP / UFONE WEB CONTROLS
+            // 4. LARGE TACTILE START / STOP / UFONE WEB CONTROLS
             PrimaryControlRow(
                 isRunning = state.isRunning,
+                isWarmupComplete = state.isWarmupComplete,
+                warmupSecondsLeft = state.warmupSecondsLeft,
                 showWebView = state.showWebView,
                 onStart = { viewModel.startSearch() },
                 onStop = { viewModel.stopSearch() },
                 onToggleWeb = { viewModel.toggleWebView() }
             )
 
-            // 4. REAL 3-SPEED SAFE SELECTOR + WA AUTO TOGGLE
-            SpeedAndWaRow(
-                activeSpeed = state.speedMode,
-                waAutoOpen = state.waAutoOpen,
-                onSelectSpeed = { viewModel.selectSpeed(it) },
-                onToggleWaAuto = { viewModel.toggleWaAutoOpen() }
-            )
-
-            // 5. 6 SERIES CARDS (2x3 COMPACT LUXURY GRID)
+            // 5. 6 LOCKED SERIES CARDS (2x3 LUXURY GRID — ZERO CLUTTER)
             SeriesGridSection(
                 selectedSeries = state.selectedSeries,
                 series5Variant = state.series5Variant,
@@ -218,7 +222,7 @@ fun BmnMainScreen(
                 onToggleStrictNine = { viewModel.toggleSeries6StrictNine() }
             )
 
-            // 6. BOTTOM DESKTOP PANEL (UNLIMITED MATCHED NUMBERS + EMBEDDED LIVE WEBVIEW)
+            // 6. EXPANDED DESKTOP PANEL (UNLIMITED MATCHED NUMBERS + LIVE UFONE WEBSITE)
             DesktopDisplayPanel(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -226,6 +230,7 @@ fun BmnMainScreen(
                 state = state,
                 scannerEngine = viewModel.scannerEngine,
                 onToggleWeb = { viewModel.toggleWebView() },
+                onToggleWaAuto = { viewModel.toggleWaAutoOpen() },
                 onClearMatches = { viewModel.clearMatchedNumbers() },
                 onCopyAll = { ShareAndClipboardHelper.copyAllMatched(context, state.matchedNumbers) },
                 onCopySingle = { item ->
@@ -364,13 +369,13 @@ private fun TopHeaderBar(
         ) {
             Box(
                 modifier = Modifier
-                    .size(38.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(11.dp))
                     .background(ObsidianDeep)
                     .border(
-                        width = 1.4.dp,
+                        width = 1.5.dp,
                         brush = Brush.linearGradient(listOf(GoldBright, OrangeGlow)),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(11.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -381,13 +386,13 @@ private fun TopHeaderBar(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            Spacer(modifier = Modifier.width(8.dp))
+            Spacer(modifier = Modifier.width(9.dp))
             Column {
                 Text(
                     text = stringResource(R.string.app_header_title),
                     style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.sp,
-                        letterSpacing = 0.8.sp
+                        fontSize = 15.5.sp,
+                        letterSpacing = 0.9.sp
                     ),
                     color = GoldBright,
                     maxLines = 1,
@@ -433,6 +438,140 @@ private fun TopHeaderBar(
 }
 
 @Composable
+private fun WarmupAndConnectionBanner(
+    state: BmnUiState,
+    onRetry: () -> Unit
+) {
+    val progressTarget = if (state.isWarmupComplete) {
+        1f
+    } else {
+        (BmnUiState.WARMUP_TOTAL_SECONDS - state.warmupSecondsLeft).toFloat() /
+            BmnUiState.WARMUP_TOTAL_SECONDS.toFloat()
+    }
+    val animatedProgress by animateFloatAsState(
+        targetValue = progressTarget.coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 450),
+        label = "warmup_progress"
+    )
+
+    val isConnected = state.isSearchBoxConnected || state.isWebReady
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (!state.isWarmupComplete) Color(0xFF1F1609)
+                else if (isConnected) Color(0xFF0A2216)
+                else ObsidianCard
+            )
+            .border(
+                width = 1.dp,
+                color = if (!state.isWarmupComplete) OrangeGlow
+                else if (isConnected) EmeraldStart.copy(alpha = 0.7f)
+                else GoldMuted,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .testTag("warmup_connection_banner")
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Icon(
+                    imageVector = if (!state.isWarmupComplete) Icons.Rounded.HourglassTop else Icons.Rounded.CheckCircle,
+                    contentDescription = null,
+                    tint = if (!state.isWarmupComplete) GoldBright else if (isConnected) EmeraldStart else OrangeBright,
+                    modifier = Modifier.size(14.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (!state.isWarmupComplete) {
+                        "UFONE WEBSITE LOADING · READY IN ${state.warmupSecondsLeft}s"
+                    } else if (state.isBoxSyncedOnStep) {
+                        "UFONE SEARCH BAR SYNCED & RUNNING"
+                    } else if (isConnected) {
+                        "UFONE OFFICIAL SEARCH BAR CONNECTED"
+                    } else {
+                        "WAITING FOR UFONE CONNECTION..."
+                    },
+                    fontFamily = DisplayFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 10.sp,
+                    color = if (!state.isWarmupComplete) GoldBright else if (isConnected) EmeraldStart else OrangeBright,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            if (!state.isWarmupComplete) {
+                Text(
+                    text = "${state.warmupSecondsLeft}s",
+                    fontFamily = MonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    color = OrangeBright,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(ObsidianDeep)
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
+                )
+            } else if (!isConnected) {
+                Surface(
+                    onClick = onRetry,
+                    shape = RoundedCornerShape(6.dp),
+                    color = GoldContainer,
+                    border = BorderStroke(1.dp, GoldPrimary)
+                ) {
+                    Text(
+                        text = "RETRY",
+                        fontFamily = DisplayFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 9.sp,
+                        color = GoldBright,
+                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                    )
+                }
+            } else {
+                Text(
+                    text = "LIVE",
+                    fontFamily = MonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 9.5.sp,
+                    color = ObsidianDeep,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(EmeraldStart)
+                        .padding(horizontal = 6.dp, vertical = 1.dp)
+                )
+            }
+        }
+
+        if (!state.isWarmupComplete) {
+            Spacer(modifier = Modifier.height(5.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(ObsidianDeep)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedProgress)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(Brush.horizontalGradient(listOf(OrangeGlow, GoldBright)))
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun LiveStatusStrip(state: BmnUiState) {
     val pulseTransition = rememberInfiniteTransition(label = "live_pulse")
     val pulseAlpha by pulseTransition.animateFloat(
@@ -455,9 +594,11 @@ private fun LiveStatusStrip(state: BmnUiState) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(ObsidianCard)
-            .border(1.2.dp, borderBrush, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 7.dp),
+            .background(
+                Brush.linearGradient(listOf(ObsidianCard, ObsidianSurface))
+            )
+            .border(1.3.dp, borderBrush, RoundedCornerShape(12.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -467,25 +608,25 @@ private fun LiveStatusStrip(state: BmnUiState) {
         ) {
             Box(
                 modifier = Modifier
-                    .size(9.dp)
+                    .size(10.dp)
                     .clip(CircleShape)
                     .background(
                         if (state.isRunning) EmeraldStart.copy(alpha = pulseAlpha) else CrimsonStop
                     )
             )
-            Spacer(modifier = Modifier.width(7.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         text = if (state.isRunning) stringResource(R.string.status_running) else stringResource(R.string.status_stopped),
                         fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 10.sp,
+                        fontSize = 10.5.sp,
                         color = if (state.isRunning) EmeraldStart else CrimsonStop
                     )
                     Text(
                         text = "  ·  Selected: ${state.selectedSeries.shortName}",
-                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 10.5.sp),
+                        style = MaterialTheme.typography.labelMedium.copy(fontSize = 11.sp),
                         color = GoldBright,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -501,9 +642,8 @@ private fun LiveStatusStrip(state: BmnUiState) {
             }
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(8.dp))
 
-        // Live pure series query badge (ONLY digits — never prefix looping!)
         val displayQuery = state.currentQuery.ifBlank {
             SeriesGenerator.queryAt(
                 mode = state.selectedSeries,
@@ -516,24 +656,30 @@ private fun LiveStatusStrip(state: BmnUiState) {
         Column(
             horizontalAlignment = Alignment.End,
             modifier = Modifier
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(9.dp))
                 .background(ObsidianDeep)
-                .border(1.dp, if (state.isRunning) OrangeGlow else ObsidianBorder, RoundedCornerShape(8.dp))
-                .padding(horizontal = 9.dp, vertical = 4.dp)
+                .border(
+                    1.2.dp,
+                    if (state.isBoxSyncedOnStep) EmeraldStart else if (state.isRunning) OrangeGlow else ObsidianBorder,
+                    RoundedCornerShape(9.dp)
+                )
+                .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Text(
                 text = displayQuery,
                 fontFamily = MonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp,
+                fontSize = 15.sp,
                 color = if (state.isRunning) GoldBright else TextMuted,
                 letterSpacing = 1.sp
             )
             Text(
-                text = if (state.isRunning) "STEP #${state.stepCount}" else "READY",
+                text = if (state.isRunning) {
+                    if (state.isBoxSyncedOnStep) "BOX SYNC #${state.stepCount}" else "STEP #${state.stepCount}"
+                } else "READY",
                 fontFamily = MonoFontFamily,
                 fontSize = 8.5.sp,
-                color = if (state.isRunning) OrangeBright else TextMuted
+                color = if (state.isBoxSyncedOnStep) EmeraldStart else if (state.isRunning) OrangeBright else TextMuted
             )
         }
     }
@@ -542,6 +688,8 @@ private fun LiveStatusStrip(state: BmnUiState) {
 @Composable
 private fun PrimaryControlRow(
     isRunning: Boolean,
+    isWarmupComplete: Boolean,
+    warmupSecondsLeft: Int,
     showWebView: Boolean,
     onStart: () -> Unit,
     onStop: () -> Unit,
@@ -554,31 +702,32 @@ private fun PrimaryControlRow(
     ) {
         Button(
             onClick = onStart,
-            enabled = !isRunning,
+            enabled = !isRunning && isWarmupComplete,
             shape = RoundedCornerShape(11.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = EmeraldStart,
                 contentColor = ObsidianDeep,
                 disabledContainerColor = EmeraldDark.copy(alpha = 0.55f),
-                disabledContentColor = TextMuted
+                disabledContentColor = TextSecondary
             ),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             modifier = Modifier
-                .weight(1.1f)
+                .weight(1.15f)
                 .height(48.dp)
                 .testTag("start_button")
         ) {
             Icon(
-                imageVector = Icons.Rounded.PlayArrow,
+                imageVector = if (isWarmupComplete) Icons.Rounded.PlayArrow else Icons.Rounded.HourglassTop,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text(
-                text = stringResource(R.string.action_start),
+                text = if (isWarmupComplete) stringResource(R.string.action_start) else "WAIT ${warmupSecondsLeft}s",
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 13.5.sp,
+                maxLines = 1
             )
         }
 
@@ -594,21 +743,21 @@ private fun PrimaryControlRow(
             ),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             modifier = Modifier
-                .weight(1.1f)
+                .weight(1.05f)
                 .height(48.dp)
                 .testTag("stop_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.Stop,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
             Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = stringResource(R.string.action_stop),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.sp
+                fontSize = 13.5.sp
             )
         }
 
@@ -627,7 +776,7 @@ private fun PrimaryControlRow(
             ),
             contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
             modifier = Modifier
-                .weight(1.0f)
+                .weight(1.05f)
                 .height(48.dp)
                 .testTag("ufone_web_button")
         ) {
@@ -649,99 +798,6 @@ private fun PrimaryControlRow(
 }
 
 @Composable
-private fun SpeedAndWaRow(
-    activeSpeed: SpeedMode,
-    waAutoOpen: Boolean,
-    onSelectSpeed: (SpeedMode) -> Unit,
-    onToggleWaAuto: () -> Unit
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // 3-Speed Segmented Pill Bar
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(10.dp))
-                .background(ObsidianCard)
-                .border(1.dp, ObsidianBorder, RoundedCornerShape(10.dp))
-                .padding(3.dp),
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            SpeedMode.entries.forEach { speed ->
-                val selected = speed == activeSpeed
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(
-                            if (selected) {
-                                Brush.horizontalGradient(listOf(OrangeGlow, GoldPrimary))
-                            } else {
-                                SolidColor(Color.Transparent)
-                            }
-                        )
-                        .clickable { onSelectSpeed(speed) }
-                        .padding(vertical = 5.dp)
-                        .testTag("speed_${speed.name.lowercase(Locale.US)}"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = speed.label,
-                            fontFamily = DisplayFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 10.sp,
-                            color = if (selected) ObsidianDeep else TextSecondary
-                        )
-                        Text(
-                            text = speed.subtitle,
-                            fontFamily = MonoFontFamily,
-                            fontSize = 8.sp,
-                            color = if (selected) ObsidianDeep.copy(alpha = 0.8f) else TextMuted
-                        )
-                    }
-                }
-            }
-        }
-
-        // Compact WA AUTO toggle chip
-        Surface(
-            onClick = onToggleWaAuto,
-            shape = RoundedCornerShape(10.dp),
-            color = if (waAutoOpen) WhatsAppDark else ObsidianCard,
-            border = BorderStroke(
-                1.dp,
-                if (waAutoOpen) WhatsAppGreen else ObsidianBorder
-            ),
-            modifier = Modifier.testTag("wa_auto_toggle")
-        ) {
-            Column(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = "WA AUTO",
-                    fontFamily = DisplayFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    color = if (waAutoOpen) WhatsAppGreen else TextMuted
-                )
-                Text(
-                    text = if (waAutoOpen) "ON" else "OFF",
-                    fontFamily = MonoFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 9.sp,
-                    color = if (waAutoOpen) Color.White else TextSecondary
-                )
-            }
-        }
-    }
-}
-
-@Composable
 private fun SeriesGridSection(
     selectedSeries: SeriesMode,
     series5Variant: Series5Variant,
@@ -753,7 +809,7 @@ private fun SeriesGridSection(
     onOpenSeries6Popup: () -> Unit,
     onToggleStrictNine: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         val rows = listOf(
             SeriesMode.SERIES_1 to SeriesMode.SERIES_2,
             SeriesMode.SERIES_3 to SeriesMode.SERIES_4,
@@ -793,22 +849,25 @@ private fun SeriesGridSection(
             }
         }
 
-        // Sleek inline 4-7 digit input bar when 6: 9-SERIES +1 is active
+        // Sleek inline 4-7 digit bar when 6: 9-SERIES +1 is selected
         AnimatedVisibility(visible = selectedSeries == SeriesMode.SERIES_6) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(10.dp))
                     .background(ObsidianElevated)
-                    .border(1.2.dp, Brush.horizontalGradient(listOf(OrangeGlow, GoldPrimary)), RoundedCornerShape(10.dp))
-                    .padding(horizontal = 8.dp, vertical = 5.dp),
+                    .border(
+                        1.3.dp,
+                        Brush.horizontalGradient(listOf(OrangeGlow, GoldBright)),
+                        RoundedCornerShape(10.dp)
+                    )
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                // Quick inline digit input
                 Box(
                     modifier = Modifier
-                        .width(96.dp)
+                        .width(94.dp)
                         .clip(RoundedCornerShape(7.dp))
                         .background(ObsidianDeep)
                         .border(1.dp, GoldPrimary, RoundedCornerShape(7.dp))
@@ -851,7 +910,7 @@ private fun SeriesGridSection(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (series6StrictNine) "Filter: 03309–03379 + match anywhere" else "Filter: 0330–0337 + match anywhere",
+                        text = if (series6StrictNine) "Match: 03309–03379 + digits anywhere" else "Match: Any 0330–0337 + digits anywhere",
                         fontSize = 8.5.sp,
                         color = TextSecondary,
                         maxLines = 1,
@@ -859,7 +918,6 @@ private fun SeriesGridSection(
                     )
                 }
 
-                // Filter chip (033X-9 default ON, toggleable)
                 Surface(
                     onClick = onToggleStrictNine,
                     shape = RoundedCornerShape(7.dp),
@@ -910,7 +968,7 @@ private fun SeriesCardButton(
     }
 
     val bgBrush = if (isSelected) {
-        Brush.linearGradient(listOf(Color(0xFF3A2107), Color(0xFF23170A)))
+        Brush.linearGradient(listOf(Color(0xFF3E2307), Color(0xFF23170A)))
     } else {
         Brush.linearGradient(listOf(ObsidianCard, ObsidianSurface))
     }
@@ -924,17 +982,17 @@ private fun SeriesCardButton(
         SeriesMode.SERIES_6 -> if (series6Input.length in 4..7) {
             "Start: $series6Input (+1)"
         } else {
-            "Tap to enter 4–7 digits"
+            "Tap for 4–7 digits"
         }
         else -> mode.title
     }
 
     Row(
         modifier = modifier
-            .height(48.dp)
-            .clip(RoundedCornerShape(10.dp))
+            .height(50.dp)
+            .clip(RoundedCornerShape(11.dp))
             .background(bgBrush)
-            .border(if (isSelected) 1.6.dp else 1.dp, borderBrush, RoundedCornerShape(10.dp))
+            .border(if (isSelected) 1.7.dp else 1.dp, borderBrush, RoundedCornerShape(11.dp))
             .clickable(onClick = onClick)
             .padding(horizontal = 8.dp, vertical = 5.dp)
             .testTag("series_button_${mode.numberBadge}"),
@@ -942,7 +1000,7 @@ private fun SeriesCardButton(
     ) {
         Box(
             modifier = Modifier
-                .size(22.dp)
+                .size(23.dp)
                 .clip(RoundedCornerShape(6.dp))
                 .background(if (isSelected) OrangeGlow else ObsidianElevated)
                 .border(1.dp, if (isSelected) GoldBright else GoldMuted.copy(alpha = 0.5f), RoundedCornerShape(6.dp)),
@@ -952,7 +1010,7 @@ private fun SeriesCardButton(
                 text = mode.numberBadge,
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 color = if (isSelected) Color.White else GoldPrimary
             )
         }
@@ -1006,6 +1064,7 @@ private fun DesktopDisplayPanel(
     state: BmnUiState,
     scannerEngine: UfoneWebScannerEngine,
     onToggleWeb: () -> Unit,
+    onToggleWaAuto: () -> Unit,
     onClearMatches: () -> Unit,
     onCopyAll: () -> Unit,
     onCopySingle: (MatchedNumber) -> Unit,
@@ -1017,7 +1076,6 @@ private fun DesktopDisplayPanel(
         derivedStateOf { listState.firstVisibleItemIndex > 2 }
     }
 
-    // Smooth auto-scroll to newest matched number when near top
     LaunchedEffect(state.matchedNumbers.size) {
         if (state.matchedNumbers.isNotEmpty() && listState.firstVisibleItemIndex <= 1) {
             listState.animateScrollToItem(0)
@@ -1026,12 +1084,12 @@ private fun DesktopDisplayPanel(
 
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(13.dp))
+            .clip(RoundedCornerShape(14.dp))
             .background(ObsidianSurface)
             .border(
-                width = 1.5.dp,
-                brush = Brush.verticalGradient(listOf(OrangeGlow, GoldPrimary.copy(alpha = 0.7f), OrangeGlow)),
-                shape = RoundedCornerShape(13.dp)
+                width = 1.6.dp,
+                brush = Brush.verticalGradient(listOf(OrangeGlow, GoldPrimary.copy(alpha = 0.75f), OrangeGlow)),
+                shape = RoundedCornerShape(14.dp)
             )
     ) {
         // Panel Header Bar
@@ -1039,30 +1097,47 @@ private fun DesktopDisplayPanel(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(ObsidianElevated)
-                .padding(horizontal = 9.dp, vertical = 5.dp),
+                .padding(horizontal = 9.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (state.showWebView) {
-                        "UFONE LIVE WEBSITE"
-                    } else {
-                        "MATCHED NUMBERS: ${state.matchedNumbers.size} FOUND"
-                    },
-                    fontFamily = DisplayFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
-                    color = GoldBright,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            Text(
+                text = if (state.showWebView) {
+                    "UFONE LIVE WEBSITE"
+                } else {
+                    "MATCHED: ${state.matchedNumbers.size} FOUND"
+                },
+                fontFamily = DisplayFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                color = GoldBright,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
+                // Compact WA AUTO chip tucked cleanly in panel header
+                Surface(
+                    onClick = onToggleWaAuto,
+                    shape = RoundedCornerShape(6.dp),
+                    color = if (state.waAutoOpen) WhatsAppDark else ObsidianCard,
+                    border = BorderStroke(1.dp, if (state.waAutoOpen) WhatsAppGreen else ObsidianBorder),
+                    modifier = Modifier.testTag("wa_auto_toggle")
+                ) {
+                    Text(
+                        text = if (state.waAutoOpen) "WA:ON" else "WA:OFF",
+                        fontFamily = MonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 8.5.sp,
+                        color = if (state.waAutoOpen) WhatsAppGreen else TextMuted,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp)
+                    )
+                }
+
                 if (!state.showWebView && state.matchedNumbers.isNotEmpty()) {
                     Surface(
                         onClick = onCopyAll,
@@ -1117,7 +1192,7 @@ private fun DesktopDisplayPanel(
                     border = BorderStroke(1.dp, OrangeGlow)
                 ) {
                     Text(
-                        text = if (state.showWebView) "AVAILABLE LIST" else "UFONE WEBSITE",
+                        text = if (state.showWebView) "LIST" else "LIVE WEB",
                         fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.Bold,
                         fontSize = 9.sp,
@@ -1154,7 +1229,6 @@ private fun DesktopDisplayPanel(
                 .weight(1f)
                 .background(ObsidianDeep)
         ) {
-            // Persistent Live Ufone WebView Layer
             AndroidView(
                 factory = { ctx ->
                     FrameLayout(ctx).apply {
@@ -1178,16 +1252,22 @@ private fun DesktopDisplayPanel(
                     .alpha(if (state.showWebView) 1f else 0.01f)
             )
 
-            // Desktop Matched Numbers Layer (Covers WebView cleanly when showWebView == false)
             if (!state.showWebView) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(ObsidianDeep)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
                 ) {
                     if (state.matchedNumbers.isEmpty()) {
                         EmptyMatchedDesktopState(
                             isRunning = state.isRunning,
+                            isWarmupComplete = state.isWarmupComplete,
+                            warmupSecondsLeft = state.warmupSecondsLeft,
                             selectedSeries = state.selectedSeries,
                             currentQuery = state.currentQuery
                         )
@@ -1197,7 +1277,7 @@ private fun DesktopDisplayPanel(
                             modifier = Modifier
                                 .fillMaxSize()
                                 .testTag("matched_numbers_list"),
-                            contentPadding = PaddingValues(6.dp),
+                            contentPadding = PaddingValues(7.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             itemsIndexed(
@@ -1259,35 +1339,60 @@ private fun DesktopDisplayPanel(
 @Composable
 private fun EmptyMatchedDesktopState(
     isRunning: Boolean,
+    isWarmupComplete: Boolean,
+    warmupSecondsLeft: Int,
     selectedSeries: SeriesMode,
     currentQuery: String
 ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp),
+            .padding(18.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (isRunning) {
+        if (!isWarmupComplete) {
             CircularProgressIndicator(
-                color = GoldPrimary,
+                color = OrangeGlow,
                 trackColor = ObsidianElevated,
                 strokeWidth = 2.5.dp,
-                modifier = Modifier.size(28.dp)
+                modifier = Modifier.size(30.dp)
             )
             Spacer(modifier = Modifier.height(10.dp))
             Text(
-                text = "SCANNING UFONE BMN LIVE · ${currentQuery.ifBlank { selectedSeries.shortName }}",
+                text = "CONNECTING UFONE PORTAL · ${warmupSecondsLeft}s",
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 color = GoldBright,
                 textAlign = TextAlign.Center
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Matching 11-digit available numbers appear right here automatically.",
+                text = "Preparing official Ufone BMN search box for clean, accurate scanning...",
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+                textAlign = TextAlign.Center
+            )
+        } else if (isRunning) {
+            CircularProgressIndicator(
+                color = GoldPrimary,
+                trackColor = ObsidianElevated,
+                strokeWidth = 2.5.dp,
+                modifier = Modifier.size(30.dp)
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "SCANNING UFONE LIVE · ${currentQuery.ifBlank { selectedSeries.shortName }}",
+                fontFamily = DisplayFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.5.sp,
+                color = GoldBright,
+                textAlign = TextAlign.Center
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Only fresh available 11-digit numbers matching your search will appear here automatically.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextSecondary,
                 textAlign = TextAlign.Center
@@ -1296,20 +1401,20 @@ private fun EmptyMatchedDesktopState(
             Icon(
                 imageVector = Icons.Rounded.SimCard,
                 contentDescription = null,
-                tint = GoldMuted.copy(alpha = 0.65f),
-                modifier = Modifier.size(30.dp)
+                tint = GoldMuted.copy(alpha = 0.7f),
+                modifier = Modifier.size(32.dp)
             )
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = "SELECT SERIES & TAP START",
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
+                fontSize = 12.5.sp,
                 color = GoldPrimary
             )
-            Spacer(modifier = Modifier.height(3.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Available Ufone numbers matching your active search digits appear here with 1-tap Copy & WhatsApp.",
+                text = "Available Ufone numbers matching your series digits appear right here with 1-tap Copy & WhatsApp.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextMuted,
                 textAlign = TextAlign.Center
@@ -1329,7 +1434,6 @@ private fun MatchedNumberRowCard(
         SimpleDateFormat("hh:mm:ss a", Locale.US).format(Date(item.timestampMs))
     }
 
-    // Highlight exact matched query digits anywhere inside the formatted 11-digit number
     val highlightedNumber = remember(item.formatted, item.matchedQuery) {
         buildHighlightedNumber(item.formatted, item.matchedQuery)
     }
@@ -1337,14 +1441,13 @@ private fun MatchedNumberRowCard(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(ObsidianCard)
-            .border(1.dp, GoldMuted.copy(alpha = 0.45f), RoundedCornerShape(9.dp))
+            .border(1.dp, GoldMuted.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
             .clickable(onClick = onCopy)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Glowing left accent stripe
         Box(
             modifier = Modifier
                 .width(3.dp)
@@ -1354,7 +1457,6 @@ private fun MatchedNumberRowCard(
         )
         Spacer(modifier = Modifier.width(7.dp))
 
-        // Serial badge
         Text(
             text = "#$serialNumber",
             fontFamily = MonoFontFamily,
@@ -1373,7 +1475,7 @@ private fun MatchedNumberRowCard(
                 text = highlightedNumber,
                 fontFamily = MonoFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 14.5.sp,
+                fontSize = 15.sp,
                 letterSpacing = 0.6.sp,
                 maxLines = 1
             )

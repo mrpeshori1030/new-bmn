@@ -14,9 +14,6 @@
     <string name="action_activate">ACTIVATE</string>
     <string name="status_running">RUNNING</string>
     <string name="status_stopped">STOPPED</string>
-    <string name="speed_normal">NORMAL</string>
-    <string name="speed_medium">MEDIUM</string>
-    <string name="speed_high">HIGH</string>
     <string name="cd_user_id_badge">Open Account and Admin Control</string>
     <string name="cd_clear_matches">Clear Matched Numbers</string>
     <string name="cd_copy_number">Copy Phone Number</string>
