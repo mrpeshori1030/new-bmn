@@ -69,14 +69,38 @@ object ShareAndClipboardHelper {
     }
 
     fun buildAdminContactMessage(access: AccessState): String {
+        val waText = access.boundWhatsApp.ifBlank { "Not registered" }
         val gmailText = access.boundGmail.ifBlank { "Not registered" }
         return buildString {
             append("Assalam-o-Alaikum Admin,\n")
             append("Please activate my Hidayat BMN Searcher account:\n")
             append("• User ID: ${access.userId}\n")
             append("• Device ID: ${access.deviceIdShort}\n")
+            append("• My WhatsApp: $waText\n")
             append("• My Gmail: $gmailText\n")
             append("• Status: ${access.lockTitle}")
+        }
+    }
+
+    /**
+     * Opens Google's official App Passwords page directly so the user can generate,
+     * copy their 16-digit code, and paste it right back into the app.
+     */
+    fun openGoogleAppPasswordsPage(context: Context) {
+        try {
+            val intent = Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://myaccount.google.com/apppasswords")
+            ).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            context.startActivity(intent)
+        } catch (_: Exception) {
+            Toast.makeText(
+                context,
+                "Open myaccount.google.com/apppasswords in your browser",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 

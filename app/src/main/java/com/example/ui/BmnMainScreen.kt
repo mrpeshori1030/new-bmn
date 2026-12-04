@@ -180,35 +180,38 @@ fun BmnMainScreen(
             }
     ) {
         // 100% single-screen, no-scroll outer layout.
-        // When LIVE WEB is active, header/series/dock collapse so Ufone's live website gets a huge expanded frame!
+        // Compact sleek controls maximize open space for Matched Numbers;
+        // when LIVE WEB is active, header/series/dock collapse so Ufone's website gets ~85% of the screen!
         Column(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .then(if (isLocked) Modifier.blur(18.dp) else Modifier)
-                .padding(horizontal = 10.dp, vertical = 6.dp),
-            verticalArrangement = Arrangement.spacedBy(if (state.showWebView) 5.dp else 7.dp)
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             if (!state.showWebView) {
-                // 1. TOP HEADER BAR WITH BOLD GOLD SIM EMBLEM & UNIQUE USER ID BADGE
+                // 1. COMPACT TOP HEADER BAR WITH BOLD GOLD SIM EMBLEM, LIVE DOT & USER ID BADGE
                 TopHeaderBar(
                     accessState = state.accessState,
+                    isConnected = state.isSearchBoxConnected || state.isWebReady,
+                    isWarmupComplete = state.isWarmupComplete,
                     onBadgeClick = { viewModel.openAdminDialog() }
                 )
             }
 
-            if (!state.showWebView || !state.isWarmupComplete) {
-                // 2. TOP 15-SECOND WEBSITE WARMUP COUNTDOWN / LIVE UFONE CONNECTION STRIP
+            // 2. 15-SECOND STARTUP COUNTDOWN BANNER (auto-hides after 15s unless real network error!)
+            if (!state.isWarmupComplete || state.hasConnectionError) {
                 WarmupAndConnectionBanner(
                     state = state,
                     onRetry = { viewModel.retryWebsiteConnection() }
                 )
             }
 
-            // 3. LIVE STATUS & PURE SERIES NUMBER TELEMETRY CARD
+            // 3. SLEEK LIVE STATUS & PURE SERIES NUMBER TELEMETRY CARD
             LiveStatusStrip(state = state)
 
-            // 4. LARGE TACTILE START / STOP / UFONE WEB CONTROLS
+            // 4. CRISP START / STOP / UFONE WEB CONTROLS
             PrimaryControlRow(
                 isRunning = state.isRunning,
                 isWarmupComplete = state.isWarmupComplete,
@@ -220,7 +223,7 @@ fun BmnMainScreen(
             )
 
             if (!state.showWebView) {
-                // 5. 6 LOCKED SERIES CARDS (2x3 LUXURY GRID — ZERO CLUTTER)
+                // 5. 6 LOCKED SERIES CARDS (COMPACT 2x3 GRID — ZERO TEXT CLIPPING)
                 SeriesGridSection(
                     selectedSeries = state.selectedSeries,
                     series5Variant = state.series5Variant,
@@ -234,7 +237,7 @@ fun BmnMainScreen(
                 )
             }
 
-            // 6. EXPANDED DESKTOP PANEL (UNLIMITED MATCHED NUMBERS + HUGE LIVE UFONE WEBSITE FRAME)
+            // 6. LARGE EXPANDED DESKTOP PANEL (GENEROUS MATCHED NUMBERS AREA + HUGE LIVE UFONE WEBSITE)
             DesktopDisplayPanel(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -253,17 +256,31 @@ fun BmnMainScreen(
                         toastMessage = "Copied ${item.formatted}"
                     )
                 },
+                onShareSingleWhatsApp = { item ->
+                    ShareAndClipboardHelper.openWhatsAppChat(
+                        context = context,
+                        rawPhone = state.accessState.boundWhatsApp,
+                        message = ShareAndClipboardHelper.buildSingleNumberShareText(item)
+                    )
+                },
                 onSendSingleGmail = { item ->
                     viewModel.sendSingleToGmail(item)
                 }
             )
 
             if (!state.showWebView) {
-                // 7. BOTTOM ACTION DOCK: DATE LOG | COPY ALL | GMAIL
+                // 7. BOTTOM ACTION DOCK: DATE | COPY | WHATSAPP | GMAIL
                 BottomActionDock(
                     matchedCount = state.matchedNumbers.size,
                     onOpenDateLog = { viewModel.openDateLog() },
                     onCopyAll = { ShareAndClipboardHelper.copyAllMatched(context, state.matchedNumbers) },
+                    onShareWhatsApp = {
+                        ShareAndClipboardHelper.openWhatsAppChat(
+                            context = context,
+                            rawPhone = state.accessState.boundWhatsApp,
+                            message = ShareAndClipboardHelper.buildMatchedShareText(state.matchedNumbers)
+                        )
+                    },
                     onSendGmail = { viewModel.sendListToGmail(state.matchedNumbers) }
                 )
             }
@@ -298,11 +315,11 @@ fun BmnMainScreen(
     }
 
     // DIALOGS
-    if (state.showGmailBindDialog && !isLocked) {
-        GmailBindDialog(
+    if (state.showRegistrationDialog && !isLocked) {
+        RegistrationBindDialog(
             userId = state.accessState.userId,
             deviceId = state.accessState.deviceIdShort,
-            onBind = { email, appPass -> viewModel.bindGmail(email, appPass) }
+            onBind = { phone, email, appPass -> viewModel.bindAccount(phone, email, appPass) }
         )
     }
 
@@ -323,7 +340,14 @@ fun BmnMainScreen(
             onPresetSelected = { viewModel.setDatePreset(it) },
             onCustomRangeSelected = { from, to -> viewModel.setCustomDateRange(from, to) },
             onCopyAll = { list -> ShareAndClipboardHelper.copyAllMatched(context, list) },
-            onShareAll = { list -> viewModel.sendListToGmail(list) },
+            onShareWhatsApp = { list ->
+                ShareAndClipboardHelper.openWhatsAppChat(
+                    context = context,
+                    rawPhone = state.accessState.boundWhatsApp,
+                    message = ShareAndClipboardHelper.buildMatchedShareText(list)
+                )
+            },
+            onShareGmail = { list -> viewModel.sendListToGmail(list) },
             onCopySingle = { item ->
                 ShareAndClipboardHelper.copyText(
                     context = context,
@@ -343,7 +367,7 @@ fun BmnMainScreen(
             isSendingTestEmail = state.isSendingTestEmail,
             verifyPin = { viewModel.accessGuard.verifyAdminPin(it) },
             generateKey = { targetId, action -> viewModel.accessGuard.generateAdminKey(targetId, action) },
-            onUpdateGmail = { email, appPass -> viewModel.updateGmailFromAccount(email, appPass) },
+            onUpdateAccount = { phone, email, appPass -> viewModel.updateAccountFromSettings(phone, email, appPass) },
             onSendTestGmail = { viewModel.sendTestGmail() },
             onApplyKey = { viewModel.applyActivationKey(it) },
             onSyncRemote = { viewModel.syncRemoteNow(showFeedback = true) },
@@ -356,6 +380,8 @@ fun BmnMainScreen(
 @Composable
 private fun TopHeaderBar(
     accessState: AccessState,
+    isConnected: Boolean,
+    isWarmupComplete: Boolean,
     onBadgeClick: () -> Unit
 ) {
     Row(
@@ -369,13 +395,13 @@ private fun TopHeaderBar(
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(11.dp))
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(9.dp))
                     .background(ObsidianDeep)
                     .border(
-                        width = 1.5.dp,
+                        width = 1.4.dp,
                         brush = Brush.linearGradient(listOf(GoldBright, OrangeGlow)),
-                        shape = RoundedCornerShape(11.dp)
+                        shape = RoundedCornerShape(9.dp)
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -386,21 +412,36 @@ private fun TopHeaderBar(
                     modifier = Modifier.fillMaxSize()
                 )
             }
-            Spacer(modifier = Modifier.width(9.dp))
+            Spacer(modifier = Modifier.width(8.dp))
             Column {
-                Text(
-                    text = stringResource(R.string.app_header_title),
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.5.sp,
-                        letterSpacing = 0.9.sp
-                    ),
-                    color = GoldBright,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = stringResource(R.string.app_header_title),
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 14.5.sp,
+                            letterSpacing = 0.7.sp
+                        ),
+                        color = GoldBright,
+                        maxLines = 1
+                    )
+                    if (isWarmupComplete && isConnected) {
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "LIVE",
+                            fontFamily = MonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 8.5.sp,
+                            color = ObsidianDeep,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(EmeraldStart)
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
+                        )
+                    }
+                }
                 Text(
                     text = accessState.remoteStatusNote,
-                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp),
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                     color = if (accessState.isSubscribed) EmeraldStart else GoldMuted,
                     maxLines = 1
                 )
@@ -409,27 +450,27 @@ private fun TopHeaderBar(
 
         Surface(
             onClick = onBadgeClick,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(9.dp),
             color = GoldContainer,
             border = BorderStroke(1.2.dp, Brush.horizontalGradient(listOf(GoldPrimary, OrangeGlow))),
             modifier = Modifier.testTag("user_id_badge")
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Icon(
                     imageVector = Icons.Rounded.Shield,
                     contentDescription = stringResource(R.string.cd_user_id_badge),
                     tint = GoldBright,
-                    modifier = Modifier.size(13.dp)
+                    modifier = Modifier.size(12.dp)
                 )
                 Spacer(modifier = Modifier.width(4.dp))
                 Text(
                     text = "ID: ${accessState.userId}",
                     fontFamily = MonoFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     color = GoldBright
                 )
             }
@@ -593,12 +634,12 @@ private fun LiveStatusStrip(state: BmnUiState) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(
                 Brush.linearGradient(listOf(ObsidianCard, ObsidianSurface))
             )
-            .border(1.3.dp, borderBrush, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
+            .border(1.2.dp, borderBrush, RoundedCornerShape(10.dp))
+            .padding(horizontal = 9.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -697,36 +738,36 @@ private fun PrimaryControlRow(
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Button(
             onClick = onStart,
             enabled = !isRunning && isWarmupComplete,
-            shape = RoundedCornerShape(11.dp),
+            shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = EmeraldStart,
                 contentColor = ObsidianDeep,
                 disabledContainerColor = EmeraldDark.copy(alpha = 0.55f),
                 disabledContentColor = TextSecondary
             ),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
             modifier = Modifier
-                .weight(1.15f)
-                .height(48.dp)
+                .weight(1.05f)
+                .height(42.dp)
                 .testTag("start_button")
         ) {
             Icon(
                 imageVector = if (isWarmupComplete) Icons.Rounded.PlayArrow else Icons.Rounded.HourglassTop,
                 contentDescription = null,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
             Text(
                 text = if (isWarmupComplete) stringResource(R.string.action_start) else "WAIT ${warmupSecondsLeft}s",
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.5.sp,
+                fontSize = 12.sp,
                 maxLines = 1
             )
         }
@@ -734,38 +775,39 @@ private fun PrimaryControlRow(
         Button(
             onClick = onStop,
             enabled = isRunning,
-            shape = RoundedCornerShape(11.dp),
+            shape = RoundedCornerShape(10.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = CrimsonStop,
                 contentColor = Color.White,
                 disabledContainerColor = CrimsonDark.copy(alpha = 0.55f),
                 disabledContentColor = TextMuted
             ),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
             modifier = Modifier
-                .weight(1.05f)
-                .height(48.dp)
+                .weight(0.95f)
+                .height(42.dp)
                 .testTag("stop_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.Stop,
                 contentDescription = null,
-                modifier = Modifier.size(19.dp)
+                modifier = Modifier.size(17.dp)
             )
-            Spacer(modifier = Modifier.width(3.dp))
+            Spacer(modifier = Modifier.width(2.dp))
             Text(
                 text = stringResource(R.string.action_stop),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 13.5.sp
+                fontSize = 12.sp,
+                maxLines = 1
             )
         }
 
         OutlinedButton(
             onClick = onToggleWeb,
-            shape = RoundedCornerShape(11.dp),
+            shape = RoundedCornerShape(10.dp),
             border = BorderStroke(
-                width = 1.4.dp,
+                width = 1.3.dp,
                 brush = Brush.horizontalGradient(
                     if (showWebView) listOf(OrangeGlow, GoldBright) else listOf(GoldMuted, OrangeGlow)
                 )
@@ -774,23 +816,23 @@ private fun PrimaryControlRow(
                 containerColor = if (showWebView) OrangeGlow.copy(alpha = 0.24f) else ObsidianCard,
                 contentColor = if (showWebView) GoldBright else GoldPrimary
             ),
-            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 0.dp),
             modifier = Modifier
-                .weight(1.05f)
-                .height(48.dp)
+                .weight(1.15f)
+                .height(42.dp)
                 .testTag("ufone_web_button")
         ) {
             Icon(
                 imageVector = if (showWebView) Icons.Rounded.ListAlt else Icons.Rounded.Language,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = if (showWebView) stringResource(R.string.action_live_list) else stringResource(R.string.action_ufone_web),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 maxLines = 1
             )
         }
@@ -809,7 +851,7 @@ private fun SeriesGridSection(
     onOpenSeries6Popup: () -> Unit,
     onToggleStrictNine: () -> Unit
 ) {
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         val rows = listOf(
             SeriesMode.SERIES_1 to SeriesMode.SERIES_2,
             SeriesMode.SERIES_3 to SeriesMode.SERIES_4,
@@ -819,7 +861,7 @@ private fun SeriesGridSection(
         rows.forEach { (left, right) ->
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 SeriesCardButton(
                     mode = left,
@@ -849,35 +891,35 @@ private fun SeriesGridSection(
             }
         }
 
-        // Sleek inline 4-7 digit bar when 6: 9-SERIES +1 is selected
+        // Ultra-slim inline 4-7 digit bar when 6: 9-SERIES +1 is selected
         AnimatedVisibility(visible = selectedSeries == SeriesMode.SERIES_6) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
+                    .clip(RoundedCornerShape(9.dp))
                     .background(ObsidianElevated)
                     .border(
-                        1.3.dp,
+                        1.2.dp,
                         Brush.horizontalGradient(listOf(OrangeGlow, GoldBright)),
-                        RoundedCornerShape(10.dp)
+                        RoundedCornerShape(9.dp)
                     )
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 7.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Box(
                     modifier = Modifier
-                        .width(94.dp)
-                        .clip(RoundedCornerShape(7.dp))
+                        .width(84.dp)
+                        .clip(RoundedCornerShape(6.dp))
                         .background(ObsidianDeep)
-                        .border(1.dp, GoldPrimary, RoundedCornerShape(7.dp))
-                        .padding(horizontal = 8.dp, vertical = 6.dp)
+                        .border(1.dp, GoldPrimary, RoundedCornerShape(6.dp))
+                        .padding(horizontal = 7.dp, vertical = 4.dp)
                 ) {
                     if (series6Input.isEmpty()) {
                         Text(
                             text = "4-7 digits",
                             fontFamily = MonoFontFamily,
-                            fontSize = 11.sp,
+                            fontSize = 10.sp,
                             color = TextMuted
                         )
                     }
@@ -890,9 +932,9 @@ private fun SeriesGridSection(
                         textStyle = TextStyle(
                             fontFamily = MonoFontFamily,
                             fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp,
+                            fontSize = 12.sp,
                             color = GoldBright,
-                            letterSpacing = 1.sp
+                            letterSpacing = 0.8.sp
                         ),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -904,23 +946,22 @@ private fun SeriesGridSection(
                     Text(
                         text = SeriesGenerator.previewSeries6(series6Input),
                         fontFamily = MonoFontFamily,
-                        fontSize = 9.5.sp,
+                        fontSize = 9.sp,
                         color = GoldBright,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = if (series6StrictNine) "Match: 03309–03379 + digits anywhere" else "Match: Any 0330–0337 + digits anywhere",
-                        fontSize = 8.5.sp,
+                        text = if (series6StrictNine) "03309–03379 + digits" else "Any 0330–0337 + digits",
+                        fontSize = 8.sp,
                         color = TextSecondary,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        maxLines = 1
                     )
                 }
 
                 Surface(
                     onClick = onToggleStrictNine,
-                    shape = RoundedCornerShape(7.dp),
+                    shape = RoundedCornerShape(6.dp),
                     color = if (series6StrictNine) OrangeGlow.copy(alpha = 0.25f) else ObsidianCard,
                     border = BorderStroke(1.dp, if (series6StrictNine) OrangeGlow else ObsidianBorder),
                     modifier = Modifier.testTag("series6_nine_filter")
@@ -929,21 +970,21 @@ private fun SeriesGridSection(
                         text = if (series6StrictNine) "033X-9" else "ANY",
                         fontFamily = DisplayFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 9.5.sp,
+                        fontSize = 9.sp,
                         color = if (series6StrictNine) GoldBright else TextSecondary,
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 5.dp)
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp)
                     )
                 }
 
                 IconButton(
                     onClick = onOpenSeries6Popup,
-                    modifier = Modifier.size(30.dp)
+                    modifier = Modifier.size(26.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.Edit,
                         contentDescription = stringResource(R.string.cd_edit_series6),
                         tint = GoldBright,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(14.dp)
                     )
                 }
             }
@@ -974,48 +1015,51 @@ private fun SeriesCardButton(
     }
 
     val subtitle = when (mode) {
+        SeriesMode.SERIES_1 -> "010101→989898"
+        SeriesMode.SERIES_2 -> "0100101→9899898"
+        SeriesMode.SERIES_3 -> "0101001→9898998"
+        SeriesMode.SERIES_4 -> "1110101→9999898"
         SeriesMode.SERIES_5 -> if (series5Variant == Series5Variant.TRIPLE_222) {
-            "0101222 → 9898999"
+            "0101222→9898999"
         } else {
-            "0101000 → 9898999"
+            "0101000→9898999"
         }
         SeriesMode.SERIES_6 -> if (series6Input.length in 4..7) {
             "Start: $series6Input (+1)"
         } else {
-            "Tap for 4–7 digits"
+            "Tap 4–7 digits"
         }
-        else -> mode.title
     }
 
     Row(
         modifier = modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(11.dp))
+            .height(41.dp)
+            .clip(RoundedCornerShape(9.dp))
             .background(bgBrush)
-            .border(if (isSelected) 1.7.dp else 1.dp, borderBrush, RoundedCornerShape(11.dp))
+            .border(if (isSelected) 1.5.dp else 1.dp, borderBrush, RoundedCornerShape(9.dp))
             .clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 5.dp)
+            .padding(horizontal = 6.dp, vertical = 3.dp)
             .testTag("series_button_${mode.numberBadge}"),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(
             modifier = Modifier
-                .size(23.dp)
-                .clip(RoundedCornerShape(6.dp))
+                .size(20.dp)
+                .clip(RoundedCornerShape(5.dp))
                 .background(if (isSelected) OrangeGlow else ObsidianElevated)
-                .border(1.dp, if (isSelected) GoldBright else GoldMuted.copy(alpha = 0.5f), RoundedCornerShape(6.dp)),
+                .border(1.dp, if (isSelected) GoldBright else GoldMuted.copy(alpha = 0.5f), RoundedCornerShape(5.dp)),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 text = mode.numberBadge,
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.5.sp,
+                fontSize = 10.5.sp,
                 color = if (isSelected) Color.White else GoldPrimary
             )
         }
 
-        Spacer(modifier = Modifier.width(6.dp))
+        Spacer(modifier = Modifier.width(5.dp))
 
         Column(modifier = Modifier.weight(1f)) {
             Row(
@@ -1027,7 +1071,7 @@ private fun SeriesCardButton(
                     text = if (mode == SeriesMode.SERIES_6) "9-SERIES +1" else "SERIES ${mode.numberBadge}",
                     fontFamily = DisplayFontFamily,
                     fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
+                    fontSize = 9.5.sp,
                     color = if (isSelected) GoldBright else GoldPrimary,
                     maxLines = 1
                 )
@@ -1036,23 +1080,23 @@ private fun SeriesCardButton(
                         text = series5Variant.label,
                         fontFamily = MonoFontFamily,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 8.5.sp,
+                        fontSize = 8.sp,
                         color = ObsidianDeep,
                         modifier = Modifier
                             .clip(RoundedCornerShape(4.dp))
                             .background(if (isSelected) GoldBright else GoldMuted)
                             .clickable(onClick = onToggleSeries5Variant)
-                            .padding(horizontal = 4.dp, vertical = 1.dp)
+                            .padding(horizontal = 4.dp, vertical = 0.5.dp)
                     )
                 }
             }
             Text(
                 text = subtitle,
                 fontFamily = MonoFontFamily,
-                fontSize = 9.5.sp,
+                fontSize = 8.5.sp,
                 color = if (isSelected) TextPrimary else TextSecondary,
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                softWrap = false
             )
         }
     }
@@ -1068,6 +1112,7 @@ private fun DesktopDisplayPanel(
     onClearMatches: () -> Unit,
     onCopyAll: () -> Unit,
     onCopySingle: (MatchedNumber) -> Unit,
+    onShareSingleWhatsApp: (MatchedNumber) -> Unit,
     onSendSingleGmail: (MatchedNumber) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -1288,6 +1333,7 @@ private fun DesktopDisplayPanel(
                                     serialNumber = state.matchedNumbers.size - index,
                                     item = item,
                                     onCopy = { onCopySingle(item) },
+                                    onShareWhatsApp = { onShareSingleWhatsApp(item) },
                                     onSendGmail = { onSendSingleGmail(item) }
                                 )
                             }
@@ -1414,7 +1460,7 @@ private fun EmptyMatchedDesktopState(
             )
             Spacer(modifier = Modifier.height(4.dp))
             Text(
-                text = "Available Ufone numbers matching your series digits appear right here with 1-tap Copy & Gmail.",
+                text = "Available Ufone numbers matching your series digits appear right here with 1-tap Copy, WhatsApp & Gmail.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = TextMuted,
                 textAlign = TextAlign.Center
@@ -1428,6 +1474,7 @@ private fun MatchedNumberRowCard(
     serialNumber: Int,
     item: MatchedNumber,
     onCopy: () -> Unit,
+    onShareWhatsApp: () -> Unit,
     onSendGmail: () -> Unit
 ) {
     val timeText = remember(item.timestampMs) {
@@ -1519,7 +1566,26 @@ private fun MatchedNumberRowCard(
 
         Box(
             modifier = Modifier
-                .size(28.dp)
+                .size(27.dp)
+                .clip(RoundedCornerShape(7.dp))
+                .background(WhatsAppDark)
+                .border(1.dp, WhatsAppGreen, RoundedCornerShape(7.dp))
+                .clickable(onClick = onShareWhatsApp),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Send,
+                contentDescription = stringResource(R.string.cd_share_whatsapp),
+                tint = WhatsAppGreen,
+                modifier = Modifier.size(13.dp)
+            )
+        }
+
+        Spacer(modifier = Modifier.width(4.dp))
+
+        Box(
+            modifier = Modifier
+                .size(27.dp)
                 .clip(RoundedCornerShape(7.dp))
                 .background(Color(0xFF3E180A))
                 .border(1.dp, OrangeGlow, RoundedCornerShape(7.dp))
@@ -1530,7 +1596,7 @@ private fun MatchedNumberRowCard(
                 imageVector = Icons.Rounded.Email,
                 contentDescription = stringResource(R.string.cd_send_gmail),
                 tint = GoldBright,
-                modifier = Modifier.size(14.dp)
+                modifier = Modifier.size(13.dp)
             )
         }
     }
@@ -1568,94 +1634,123 @@ private fun BottomActionDock(
     matchedCount: Int,
     onOpenDateLog: () -> Unit,
     onCopyAll: () -> Unit,
+    onShareWhatsApp: () -> Unit,
     onSendGmail: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(7.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         OutlinedButton(
             onClick = onOpenDateLog,
-            shape = RoundedCornerShape(10.dp),
-            border = BorderStroke(1.2.dp, GoldMuted),
+            shape = RoundedCornerShape(9.dp),
+            border = BorderStroke(1.1.dp, GoldMuted),
             colors = ButtonDefaults.outlinedButtonColors(
                 containerColor = ObsidianCard,
                 contentColor = GoldBright
             ),
-            contentPadding = PaddingValues(horizontal = 6.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
             modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
+                .weight(0.85f)
+                .height(43.dp)
                 .testTag("date_log_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.CalendarMonth,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = stringResource(R.string.action_date_log),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 maxLines = 1
             )
         }
 
         Button(
             onClick = onCopyAll,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(9.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = GoldPrimary,
                 contentColor = ObsidianDeep
             ),
-            contentPadding = PaddingValues(horizontal = 6.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
             modifier = Modifier
-                .weight(1.1f)
-                .height(48.dp)
+                .weight(0.95f)
+                .height(43.dp)
                 .testTag("copy_all_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.ContentCopy,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = if (matchedCount > 0) "COPY ($matchedCount)" else stringResource(R.string.action_copy_all),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
+                maxLines = 1
+            )
+        }
+
+        Button(
+            onClick = onShareWhatsApp,
+            shape = RoundedCornerShape(9.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = WhatsAppGreen,
+                contentColor = ObsidianDeep
+            ),
+            contentPadding = PaddingValues(horizontal = 4.dp),
+            modifier = Modifier
+                .weight(1.1f)
+                .height(43.dp)
+                .testTag("whatsapp_share_button")
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Rounded.Send,
+                contentDescription = null,
+                modifier = Modifier.size(13.dp)
+            )
+            Spacer(modifier = Modifier.width(3.dp))
+            Text(
+                text = stringResource(R.string.action_whatsapp),
+                fontFamily = DisplayFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 9.5.sp,
                 maxLines = 1
             )
         }
 
         Button(
             onClick = onSendGmail,
-            shape = RoundedCornerShape(10.dp),
+            shape = RoundedCornerShape(9.dp),
             colors = ButtonDefaults.buttonColors(
                 containerColor = OrangeGlow,
                 contentColor = Color.White
             ),
-            contentPadding = PaddingValues(horizontal = 6.dp),
+            contentPadding = PaddingValues(horizontal = 4.dp),
             modifier = Modifier
-                .weight(1f)
-                .height(48.dp)
+                .weight(0.9f)
+                .height(43.dp)
                 .testTag("gmail_send_button")
         ) {
             Icon(
                 imageVector = Icons.Rounded.Email,
                 contentDescription = null,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(14.dp)
             )
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(3.dp))
             Text(
                 text = stringResource(R.string.action_gmail),
                 fontFamily = DisplayFontFamily,
                 fontWeight = FontWeight.Bold,
-                fontSize = 11.sp,
+                fontSize = 10.sp,
                 maxLines = 1
             )
         }

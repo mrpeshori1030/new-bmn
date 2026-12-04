@@ -95,6 +95,7 @@ data class MatchedNumber(
 data class AccessState(
     val userId: String = "HYD-0000",
     val deviceIdShort: String = "DEV-0000",
+    val boundWhatsApp: String = "",
     val boundGmail: String = "",
     val hasGmailAppPassword: Boolean = false,
     val isLocked: Boolean = false,

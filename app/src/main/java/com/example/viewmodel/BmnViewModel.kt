@@ -40,6 +40,7 @@ data class BmnUiState(
     val isWebReady: Boolean = false,
     val isSearchBoxConnected: Boolean = false,
     val isBoxSyncedOnStep: Boolean = false,
+    val hasConnectionError: Boolean = false,
     val isRunning: Boolean = false,
     val currentQuery: String = "",
     val stepCount: Long = 0L,
@@ -48,7 +49,7 @@ data class BmnUiState(
     val matchedNumbers: List<MatchedNumber> = emptyList(),
     val gmailAutoSend: Boolean = false,
     val accessState: AccessState = AccessState(),
-    val showGmailBindDialog: Boolean = false,
+    val showRegistrationDialog: Boolean = false,
     val showSeries6Popup: Boolean = false,
     val showDateLogDialog: Boolean = false,
     val showAdminDialog: Boolean = false,
@@ -99,7 +100,7 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
             matchedNumbers = matchedStore.loadAll(),
             gmailAutoSend = matchedStore.isGmailAutoEnabled() || accessGuard.hasGmailAppPassword(),
             accessState = accessGuard.evaluateAccess(),
-            showGmailBindDialog = !accessGuard.isGmailBound()
+            showRegistrationDialog = !accessGuard.isAccountRegistered()
         )
     )
     val uiState: StateFlow<BmnUiState> = _uiState.asStateFlow()
@@ -115,21 +116,33 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
     val scannerEngine: UfoneWebScannerEngine = UfoneWebScannerEngine(
         appContext = appContext,
         onPageReadyChanged = { ready ->
-            _uiState.update { it.copy(isWebReady = ready) }
+            _uiState.update {
+                it.copy(
+                    isWebReady = ready,
+                    hasConnectionError = if (ready) false else it.hasConnectionError
+                )
+            }
         },
         onSearchBoxConnected = { connected ->
             _uiState.update {
                 it.copy(
                     isSearchBoxConnected = connected,
+                    hasConnectionError = if (connected) false else it.hasConnectionError,
                     siteStatus = if (!it.isRunning && it.isWarmupComplete) {
-                        if (connected) "Ufone Search Bar Connected · Tap START"
-                        else "Connecting to Ufone search bar..."
+                        if (connected) "Ufone Search Box Connected · Tap START"
+                        else "Connecting to Ufone search box..."
                     } else it.siteStatus
                 )
             }
         },
         onSiteStatusUpdate = { status ->
-            _uiState.update { it.copy(siteStatus = status) }
+            val isErr = status.startsWith("Network error", ignoreCase = true)
+            _uiState.update {
+                it.copy(
+                    siteStatus = status,
+                    hasConnectionError = if (isErr) true else it.hasConnectionError
+                )
+            }
         },
         onCandidatesCaptured = { stepToken, candidates ->
             handleCapturedCandidates(stepToken, candidates)
@@ -384,7 +397,8 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update {
                         it.copy(
                             isBoxSyncedOnStep = false,
-                            siteStatus = "Reconnecting Ufone search bar ($consecutiveMisses)..."
+                            hasConnectionError = consecutiveMisses >= 3,
+                            siteStatus = "Finding Ufone 4-7 Digits box ($consecutiveMisses)..."
                         )
                     }
                     if (consecutiveMisses >= 4) {
@@ -392,7 +406,7 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                         scannerEngine.reloadPortal()
                         delay(3000L)
                     } else {
-                        delay(1200L)
+                        delay(1100L)
                     }
                     // NEVER advance stepIndex until Ufone's real search bar confirms submission!
                     continue
@@ -403,7 +417,8 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         isBoxSyncedOnStep = true,
                         isSearchBoxConnected = true,
-                        siteStatus = "Synced on Ufone Box: $query"
+                        hasConnectionError = false,
+                        siteStatus = "Searching on Ufone: $query"
                     )
                 }
 
@@ -658,10 +673,10 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun bindGmail(email: String, appPassword: String = "") {
-        val result = accessGuard.bindGmailAccount(email, appPassword)
+    fun bindAccount(phone: String, email: String, appPassword: String = "") {
+        val result = accessGuard.bindAccount(phone, email, appPassword)
         result.fold(
-            onSuccess = { saved ->
+            onSuccess = { (_, savedEmail) ->
                 val hasPass = accessGuard.hasGmailAppPassword()
                 if (hasPass) {
                     matchedStore.setGmailAutoEnabled(true)
@@ -670,25 +685,25 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         accessState = accessGuard.evaluateAccess(),
                         gmailAutoSend = if (hasPass) true else it.gmailAutoSend,
-                        showGmailBindDialog = false,
+                        showRegistrationDialog = false,
                         toastMessage = if (hasPass) {
-                            "Gmail connected with Auto-Send: $saved"
+                            "Registered & Gmail Auto-Send ON ($savedEmail)"
                         } else {
-                            "Gmail registered: $saved"
+                            "WhatsApp & Gmail connected ($savedEmail)"
                         }
                     )
                 }
             },
             onFailure = { err ->
-                _uiState.update { it.copy(toastMessage = err.message ?: "Invalid Gmail address") }
+                _uiState.update { it.copy(toastMessage = err.message ?: "Fill both WhatsApp & Gmail") }
             }
         )
     }
 
-    fun updateGmailFromAccount(email: String, appPassword: String?) {
-        val result = accessGuard.updateGmailOnSameDevice(email, appPassword)
+    fun updateAccountFromSettings(phone: String, email: String, appPassword: String?) {
+        val result = accessGuard.updateAccountOnSameDevice(phone, email, appPassword)
         result.fold(
-            onSuccess = { saved ->
+            onSuccess = { (_, savedEmail) ->
                 val hasPass = accessGuard.hasGmailAppPassword()
                 if (hasPass) {
                     matchedStore.setGmailAutoEnabled(true)
@@ -698,15 +713,15 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
                         accessState = accessGuard.evaluateAccess(),
                         gmailAutoSend = if (hasPass) true else it.gmailAutoSend,
                         toastMessage = if (hasPass) {
-                            "Gmail & Auto-Send updated: $saved"
+                            "Saved & Gmail Auto-Send ON ($savedEmail)"
                         } else {
-                            "Gmail updated: $saved"
+                            "WhatsApp & Gmail saved ($savedEmail)"
                         }
                     )
                 }
             },
             onFailure = { err ->
-                _uiState.update { it.copy(toastMessage = err.message ?: "Invalid Gmail address") }
+                _uiState.update { it.copy(toastMessage = err.message ?: "Enter valid WhatsApp & Gmail") }
             }
         )
     }
@@ -858,10 +873,10 @@ class BmnViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     companion object {
-        // Natural official Ufone website speed (single safe rhythm, no speed modes)
-        private const val NATURAL_SETTLE_WAIT_MS = 1350L
-        private const val NATURAL_FINAL_PASS_MS = 700L
-        private const val NATURAL_MIN_STEP_MS = 3300L
-        private const val NATURAL_MAX_STEP_MS = 4000L
+        // Natural & smoothly brisk official Ufone website speed (~2.45s - 3.0s per search)
+        private const val NATURAL_SETTLE_WAIT_MS = 1050L
+        private const val NATURAL_FINAL_PASS_MS = 550L
+        private const val NATURAL_MIN_STEP_MS = 2450L
+        private const val NATURAL_MAX_STEP_MS = 3000L
     }
 }

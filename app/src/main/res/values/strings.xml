@@ -1,12 +1,13 @@
 <resources>
     <string name="app_name">Hidayat BMN</string>
-    <string name="app_header_title">HIDAYAT BMN SEARCHER</string>
+    <string name="app_header_title">HIDAYAT BMN</string>
     <string name="action_start">START</string>
     <string name="action_stop">STOP</string>
     <string name="action_ufone_web">UFONE WEB</string>
     <string name="action_live_list">LIVE LIST</string>
-    <string name="action_date_log">DATE LOG</string>
-    <string name="action_copy_all">COPY ALL</string>
+    <string name="action_date_log">DATE</string>
+    <string name="action_copy_all">COPY</string>
+    <string name="action_whatsapp">WHATSAPP</string>
     <string name="action_gmail">GMAIL</string>
     <string name="action_copy">COPY</string>
     <string name="action_contact_admin">CONTACT TO ADMIN</string>
@@ -17,6 +18,7 @@
     <string name="cd_user_id_badge">Open Account and Admin Control</string>
     <string name="cd_clear_matches">Clear Matched Numbers</string>
     <string name="cd_copy_number">Copy Phone Number</string>
+    <string name="cd_share_whatsapp">Share Number on WhatsApp</string>
     <string name="cd_send_gmail">Send Number to Gmail</string>
     <string name="cd_scroll_top">Jump to Latest Numbers</string>
     <string name="cd_close_dialog">Close Dialog</string>

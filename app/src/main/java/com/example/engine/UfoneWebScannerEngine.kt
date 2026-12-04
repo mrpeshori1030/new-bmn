@@ -446,6 +446,141 @@ class UfoneWebScannerEngine(
     companion object {
         const val UFONE_BMN_URL = "https://www.ufone.com/selfcare/app/buy-sim/buysim.php"
 
+        private val JS_FIND_BMN_INPUT_HELPER = """
+            function collectBmnDocs() {
+                var docs = [document];
+                try {
+                    var iframes = document.querySelectorAll('iframe');
+                    for (var k = 0; k < iframes.length; k++) {
+                        try {
+                            if (iframes[k].contentDocument) docs.push(iframes[k].contentDocument);
+                        } catch(e) {}
+                    }
+                } catch(e) {}
+                return docs;
+            }
+
+            function isInsideChromeNav(el) {
+                var cur = el;
+                while (cur && cur.tagName) {
+                    var tag = cur.tagName.toLowerCase();
+                    if (tag === 'header' || tag === 'nav' || tag === 'footer') return true;
+                    var clsId = ((cur.className || '') + ' ' + (cur.id || '')).toLowerCase();
+                    if (clsId.indexOf('navbar') !== -1 || clsId.indexOf('top-nav') !== -1 || clsId.indexOf('site-header') !== -1 || clsId.indexOf('main-menu') !== -1 || clsId.indexOf('footer') !== -1 || clsId.indexOf('chatbot') !== -1 || clsId.indexOf('livechat') !== -1) {
+                        return true;
+                    }
+                    cur = cur.parentElement;
+                }
+                return false;
+            }
+
+            function findAdjacentSearchButton(targetInput, doc, win) {
+                var scopes = [];
+                if (targetInput.parentElement) scopes.push(targetInput.parentElement);
+                if (targetInput.parentElement && targetInput.parentElement.parentElement) scopes.push(targetInput.parentElement.parentElement);
+                if (targetInput.parentElement && targetInput.parentElement.parentElement && targetInput.parentElement.parentElement.parentElement) {
+                    scopes.push(targetInput.parentElement.parentElement.parentElement);
+                }
+                if (targetInput.form) scopes.push(targetInput.form);
+
+                var inputRect = targetInput.getBoundingClientRect();
+                var bestBtn = null;
+                var bestScore = -1;
+
+                for (var s = 0; s < scopes.length; s++) {
+                    var scope = scopes[s];
+                    if (!scope || !scope.querySelectorAll) continue;
+                    var list = scope.querySelectorAll('button, input[type="submit"], input[type="button"], a, span, div[onclick], [role="button"]');
+                    for (var i = 0; i < list.length; i++) {
+                        var b = list[i];
+                        if (b === targetInput || b.disabled) continue;
+                        if (isInsideChromeNav(b)) continue;
+                        var bs = win.getComputedStyle(b);
+                        if (bs.display === 'none' || bs.visibility === 'hidden' || bs.opacity === '0') continue;
+                        var br = b.getBoundingClientRect();
+                        if (br.width < 16 || br.height < 16) continue;
+
+                        var text = (b.innerText || b.textContent || b.value || '').trim().toLowerCase();
+                        var meta = ((b.id || '') + ' ' + (b.name || '') + ' ' + (b.className || '') + ' ' + (b.getAttribute ? (b.getAttribute('onclick') || '') : '')).toLowerCase();
+                        if (text.indexOf('book') !== -1 || text.indexOf('refresh') !== -1 || text.indexOf('buy sim') !== -1 || text.indexOf('switch') !== -1 || text.indexOf('close') !== -1 || text.indexOf('cancel') !== -1) continue;
+
+                        var sc = 0;
+                        if (text === 'search') sc += 200;
+                        else if (text.indexOf('search') !== -1 && text.length <= 20) sc += 120;
+                        else if (meta.indexOf('search') !== -1 || meta.indexOf('bmn') !== -1 || meta.indexOf('find') !== -1) sc += 50;
+
+                        // Reward elements sitting right next to the Enter 4-7 Digits input
+                        var dy = Math.abs((br.top + br.height / 2) - (inputRect.top + inputRect.height / 2));
+                        if (dy < 60) sc += 80;
+                        if (s === 0) sc += 40;
+                        else if (s === 1) sc += 25;
+
+                        if (sc > bestScore && sc >= 100) {
+                            bestScore = sc;
+                            bestBtn = b;
+                        }
+                    }
+                    if (bestBtn && bestScore >= 250) return bestBtn;
+                }
+                return bestBtn;
+            }
+
+            function findBmnSearchInput() {
+                var docs = collectBmnDocs();
+                var bestInput = null;
+                var bestDoc = document;
+                var bestScore = -1;
+
+                for (var d = 0; d < docs.length; d++) {
+                    var doc = docs[d];
+                    var win = doc.defaultView || window;
+                    var inputs = Array.from(doc.querySelectorAll('input'));
+                    for (var i = 0; i < inputs.length; i++) {
+                        var el = inputs[i];
+                        if (el.disabled || el.readOnly) continue;
+                        var type = (el.type || 'text').toLowerCase();
+                        if (type !== 'text' && type !== 'tel' && type !== 'number' && type !== 'search' && type !== '') continue;
+                        if (isInsideChromeNav(el)) continue;
+
+                        var st = win.getComputedStyle(el);
+                        if (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0') continue;
+                        var rect = el.getBoundingClientRect();
+                        if (rect.width < 40 || rect.height < 18) continue;
+
+                        var ph = (el.placeholder || '').toLowerCase();
+                        var meta = ((el.id || '') + ' ' + (el.name || '') + ' ' + ph + ' ' + (el.className || '') + ' ' + (el.getAttribute('aria-label') || '')).toLowerCase();
+                        if (meta.indexOf('cnic') !== -1 || meta.indexOf('email') !== -1 || meta.indexOf('address') !== -1 || meta.indexOf('captcha') !== -1 || meta.indexOf('otp') !== -1 || meta.indexOf('city') !== -1 || meta.indexOf('name') !== -1 || meta.indexOf('promo') !== -1) continue;
+
+                        var score = 0;
+                        // Exact Ufone BMN placeholder: "Enter 4-7 Digits .."
+                        if (ph.indexOf('4-7') !== -1 || ph.indexOf('4 - 7') !== -1) score += 300;
+                        if (ph.indexOf('digit') !== -1) score += 200;
+                        if (el.maxLength === 7) score += 60;
+                        if (meta.indexOf('bmn') !== -1 || meta.indexOf('choice') !== -1 || meta.indexOf('msisdn') !== -1 || meta.indexOf('special') !== -1 || meta.indexOf('pattern') !== -1 || meta.indexOf('number') !== -1 || meta.indexOf('num') !== -1) {
+                            score += 45;
+                        }
+
+                        // Check if an orange "Search" button sits directly beside this input
+                        if (findAdjacentSearchButton(el, doc, win)) {
+                            score += 120;
+                        }
+
+                        // Penalize generic site-wide search inputs that don't mention digits
+                        if (type === 'search' && ph.indexOf('digit') === -1 && ph.indexOf('4-7') === -1) {
+                            score -= 100;
+                        }
+
+                        if (score > bestScore && score >= 80) {
+                            bestScore = score;
+                            bestInput = el;
+                            bestDoc = doc;
+                        }
+                    }
+                }
+                return bestInput ? { input: bestInput, doc: bestDoc } : null;
+            }
+        """.trimIndent()
+
         private fun buildInstallHooksJs(initialToken: Long): String = """
             (function() {
                 window.__bmnActiveToken = $initialToken;
